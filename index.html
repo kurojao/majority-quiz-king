@@ -309,19 +309,32 @@ async function finishGame(){
   await db.ref("rooms/"+roomCode).update({status:"finished"});
 }
 
+
 function renderRanking(){
   const list=Object.entries(latestPlayers).map(([id,p])=>({
-    name:p.name,score:Number(p.score||0)
+    name:p.name,
+    score:Number(p.score||0)
   })).sort((a,b)=>b.score-a.score);
+
+  let previousScore=null;
+  let previousRank=0;
+
   return `<div class="card">
     <h2>🏆 最終ランキング 🏆</h2>
-    ${list.map((p,i)=>`
-      <div class="rank">
-        <span>${i+1}位　${escapeHTML(p.name)}</span>
-        <b>${p.score}点</b>
-      </div>`).join("")}
-    </div>`;
+    ${list.map((p,i)=>{
+      const rank=p.score===previousScore ? previousRank : i+1;
+      previousScore=p.score;
+      previousRank=rank;
+
+      return `
+        <div class="rank">
+          <span>${rank}位　${escapeHTML(p.name)}</span>
+          <b>${p.score}点</b>
+        </div>`;
+    }).join("")}
+  </div>`;
 }
+
 
 async function renderPlayer(){
   if(!latestRoom)return;
