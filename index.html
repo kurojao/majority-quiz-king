@@ -257,7 +257,23 @@ function renderHost(){
     html+=`<input id="q${i}o${j}" value="${escapeHTML(op)}" placeholder="選択肢${j+1}">`;
    });
   });
-  html+=`<button onclick="saveAndStart()">保存してゲーム開始</button></div>`;
+  html+=`<button onclick="saveAndStart()">問題を保存する</button></div>`;
+ }
+
+ if(r.status==="waiting"){
+  html+=`<div class="card center wide">
+   <div class="tag">READY FOR THE SHOW</div>
+   <h2>🎉 ゲームの準備ができました！</h2>
+   <div class="goldline"></div>
+   <div class="champion">
+    <div class="trophy">🏆</div>
+    <div class="name">多数決クイズ王決定戦</div>
+    <p>参加者：${players.length}人</p>
+    <p>全5問・各4択</p>
+   </div>
+   <p>参加者が揃ったら、ゲームを始めよう！</p>
+   <button onclick="startGame()">🚀 ゲームスタート！！</button>
+  </div>`;
  }
 
  if(r.status==="voting"){
@@ -354,18 +370,15 @@ async function saveAndStart(){
   voteEndsAt:null
  });
 }
- 
 
-  if(!title||options.some(x=>!x)){
-   alert("問題文と4つの選択肢をすべて入力してね");return;
-  }
-  questions.push({title,options});
- }
+/* 幹事がスタートボタンを押したときだけ第1問を開始 */
+async function startGame(){
+ if(!isHost || !latestRoom || latestRoom.status!=="waiting")return;
+
  watchedQuestion=null;
  latestVotes={};
- await db.ref("rooms/"+roomCode).update({
-  questions,...startVotingData(0)
- });
+
+ await db.ref("rooms/"+roomCode).update(startVotingData(0));
 }
 
 function checkAutoClose(){
@@ -501,6 +514,20 @@ async function renderPlayer(){
 
  if(r.status==="setup"){
   app.innerHTML="<div class='card center'>幹事が問題を準備中です。少し待ってね。</div>";
+  return;
+ }
+
+ if(r.status==="waiting"){
+  app.innerHTML=`<div class="card center wide">
+   <div class="tag">COMING SOON</div>
+   <div class="champion">
+    <div class="trophy">🏆</div>
+    <div class="name">まもなくスタート！</div>
+   </div>
+   <div class="wait-message">
+    幹事がゲームを開始するまでお待ちください！
+   </div>
+  </div>`;
   return;
  }
 
