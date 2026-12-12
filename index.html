@@ -86,74 +86,12 @@ let audioEnabled=false;
 let bgmTimer=null;
 let lastAudioStatus=null;
 let lastAudioQuestion=null;
+let audioStarting=false;
 
-// 音声ONボタン
-function enableHostAudio(){
- if(!isHost)return;
-
- try{
-  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-
-  if(!AudioContextClass){
-   alert("このブラウザでは音声を利用できません。");
-   return;
-  }
-
-  if(!audioContext){
-   audioContext=new AudioContextClass();
-  }
-
-  const ctx=audioContext;
-
-  // ボタンを押した瞬間に音声を再開
-  const resumePromise=ctx.resume();
-
-  // ユーザー操作中にテスト音を準備
-  const oscillator=ctx.createOscillator();
-  const gain=ctx.createGain();
-  const now=ctx.currentTime;
-
-  oscillator.type="sine";
-  oscillator.frequency.setValueAtTime(880,now);
-
-  gain.gain.setValueAtTime(0.0001,now);
-  gain.gain.linearRampToValueAtTime(0.18,now+0.04);
-  gain.gain.exponentialRampToValueAtTime(0.0001,now+0.5);
-
-  oscillator.connect(gain);
-  gain.connect(ctx.destination);
-
-  oscillator.start(now);
-  oscillator.stop(now+0.55);
-
-  Promise.resolve(resumePromise).then(()=>{
-   if(!isHost)return;
-
-   audioEnabled=true;
-
-   // 音声ON確認音
-   playTone(1046,0.4,"triangle",0.15,0);
-   playTone(1318,0.5,"triangle",0.15,0.2);
-
-   if(latestRoom&&latestRoom.status==="voting"){
-    startBGM();
-   }
-
-   renderHost();
-
-  }).catch(e=>{
-   console.log("音声エラー",e);
-   alert("音声を有効にできませんでした。もう一度押してね。");
-  });
-
- }catch(e){
-  console.log("音声開始エラー",e);
-  alert("音声を開始できませんでした。もう一度試してね。");
- }
-}
-
-function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
- if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
+// 音声を実際に鳴らす処理
+function scheduleTone(freq,duration,type,volume,delay){
+ if(!isHost||!audioEnabled||!audioContext)return;
+ if(audioContext.state!=="running")return;
 
  const osc=audioContext.createOscillator();
  const gain=audioContext.createGain();
@@ -171,34 +109,121 @@ function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
  osc.stop(start+duration+0.05);
 }
 
+// 音声ONボタン
+async function enableHostAudio(){
+ if(!isHost||audioStarting)return;
+
+ audioStarting=true;
+
+ try{
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+
+  if(!AudioContextClass){
+   alert("このブラウザでは音声を利用できません。");
+   audioStarting=false;
+   return;
+  }
+
+  if(!audioContext){
+   audioContext=new AudioContextClass();
+  }
+
+  // iPhone Safariで音声を再開
+  await audioContext.resume();
+
+  if(audioContext.state!=="running"){
+   throw new Error("音声を再生できる状態になりませんでした");
+  }
+
+  audioEnabled=true;
+
+  // ボタンを押した直後にテスト音を再生
+  scheduleTone(1046,0.35,"triangle",0.15,0);
+  scheduleTone(1318,0.4,"triangle",0.15,0.2);
+
+  audioStarting=false;
+
+  // 現在のゲーム状態を確認
+  lastAudioStatus=null;
+  lastAudioQuestion=null;
+
+  if(latestRoom){
+   handleAudioState(latestRoom);
+  }
+
+  renderHost();
+
+ }catch(e){
+  console.log("音声開始エラー",e);
+  audioEnabled=false;
+  audioStarting=false;
+  alert("音声を有効にできませんでした。もう一度ボタンを押してね。");
+ }
+}
+
+// 音を鳴らす共通処理
+function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
+ if(!isHost||!audioEnabled||!audioContext)return;
+
+ if(audioContext.state==="running"){
+  scheduleTone(freq,duration,type,volume,delay);
+  return;
+ }
+
+ // 一時停止していたら再開してから鳴らす
+ audioContext.resume().then(()=>{
+  scheduleTone(freq,duration,type,volume,delay);
+ }).catch(e=>{
+  console.log("音声再開エラー",e);
+ });
+}
+
+// 演出ごとの効果音
 function playCue(type){
  if(!isHost||!audioEnabled)return;
 
  if(type==="start"){
-  [523,659,784,1047].forEach((n,i)=>playTone(n,0.5,"triangle",0.12,i*0.16));
+  [523,659,784,1047].forEach((n,i)=>{
+   playTone(n,0.5,"triangle",0.12,i*0.16);
+  });
  }
+
  if(type==="closed"){
   playTone(440,0.5,"triangle",0.12);
   playTone(330,0.7,"triangle",0.12,0.25);
  }
+
  if(type==="result"){
-  [784,988,1175].forEach((n,i)=>playTone(n,0.45,"triangle",0.12,i*0.17));
+  [784,988,1175].forEach((n,i)=>{
+   playTone(n,0.45,"triangle",0.12,i*0.17);
+  });
  }
+
  if(type==="winner"){
-  [523,659,784,1047,1319].forEach((n,i)=>playTone(n,0.7,"triangle",0.13,i*0.2));
+  [523,659,784,1047,1319].forEach((n,i)=>{
+   playTone(n,0.7,"triangle",0.13,i*0.2);
+  });
  }
 }
 
+// 投票中のBGM
 function startBGM(){
  stopBGM();
 
- if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
+ if(!isHost||!audioEnabled||!audioContext)return;
 
  const notes=[220,261.63,293.66,261.63];
  let index=0;
 
+ // 最初の音をすぐに鳴らす
+ playTone(notes[0],0.65,"sine",0.025);
+
  bgmTimer=setInterval(()=>{
-  if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
+  if(!isHost||!audioEnabled||!audioContext){
+   stopBGM();
+   return;
+  }
+
   playTone(notes[index%notes.length],0.65,"sine",0.025);
   index++;
  },750);
@@ -211,6 +236,7 @@ function stopBGM(){
  }
 }
 
+// ゲームの進行状況と音声を連動
 function handleAudioState(room){
  if(!isHost){
   stopBGM();
@@ -220,14 +246,17 @@ function handleAudioState(room){
  const status=room.status;
  const question=room.currentQuestion||0;
 
+ // 投票開始・次の問題
  if(status==="voting"){
   if(lastAudioStatus!=="voting"||lastAudioQuestion!==question){
+   stopBGM();
    playCue("start");
    startBGM();
   }
  }else{
   stopBGM();
 
+  // 状態が変わったときだけ効果音を鳴らす
   if(status!==lastAudioStatus){
    if(status==="closed")playCue("closed");
    if(status==="result")playCue("result");
@@ -291,6 +320,7 @@ function startCountdown(){
    }
   }
  };
+
  update();
  countdownInterval=setInterval(update,500);
 }
@@ -318,8 +348,10 @@ auth.onAuthStateChanged(user=>{
 function showHome(){
  stopCountdown();
  stopBGM();
+
  audioEnabled=false;
  audioContext=null;
+ audioStarting=false;
  lastAudioStatus=null;
  lastAudioQuestion=null;
 
@@ -346,11 +378,18 @@ async function createRoom(){
 
   roomCode=makeCode();
   const questions=defaultQuestions();
+
   await db.ref("rooms/"+roomCode).set({
-   host:uid,status:"setup",currentQuestion:0,
-   questions,lastResult:null,createdAt:Date.now()
+   host:uid,
+   status:"setup",
+   currentQuestion:0,
+   questions,
+   lastResult:null,
+   createdAt:Date.now()
   });
+
   listen();
+
  }catch(e){
   alert("ゲームを作成できませんでした。通信状態を確認してね。");
  }
@@ -359,19 +398,37 @@ async function createRoom(){
 async function joinRoom(){
  const code=document.getElementById("joinCode").value.trim().toUpperCase();
  const name=document.getElementById("joinName").value.trim();
- if(!code||!name){alert("ルームコードとニックネームを入力してね");return;}
+
+ if(!code||!name){
+  alert("ルームコードとニックネームを入力してね");
+  return;
+ }
 
  try{
   const snap=await db.ref("rooms/"+code).get();
-  if(!snap.exists()){alert("ルームが見つかりません。コードを確認してね");return;}
-  if(snap.val().status==="finished"){alert("このゲームは終了しています");return;}
+
+  if(!snap.exists()){
+   alert("ルームが見つかりません。コードを確認してね");
+   return;
+  }
+
+  if(snap.val().status==="finished"){
+   alert("このゲームは終了しています");
+   return;
+  }
 
   isHost=false;
   audioEnabled=false;
   stopBGM();
   roomCode=code;
-  await db.ref(`players/${roomCode}/${uid}`).set({name,score:0});
+
+  await db.ref(`players/${roomCode}/${uid}`).set({
+   name,
+   score:0
+  });
+
   listen();
+
  }catch(e){
   alert("参加できませんでした。もう一度試してね。");
  }
@@ -379,31 +436,40 @@ async function joinRoom(){
 
 function listen(){
  stopCountdown();
+
  db.ref("rooms/"+roomCode).on("value",snap=>{
   if(!snap.exists())return;
+
   latestRoom=snap.val();
 
   if(isHost)handleAudioState(latestRoom);
 
   if(isHost)renderHost();
   else renderPlayer();
+
   watchVotes();
  });
 
  db.ref("players/"+roomCode).on("value",snap=>{
   latestPlayers=snap.val()||{};
+
   if(isHost)renderHost();
   else renderPlayer();
+
   checkAutoClose();
  });
 }
 
 function watchVotes(){
  if(!isHost||!latestRoom||latestRoom.status!=="voting")return;
+
  const q=latestRoom.currentQuestion||0;
+
  if(watchedQuestion===q)return;
+
  watchedQuestion=q;
  latestVotes={};
+
  db.ref(`votes/${roomCode}/${q}`).on("value",snap=>{
   latestVotes=snap.val()||{};
   checkAutoClose();
@@ -412,7 +478,9 @@ function watchVotes(){
 
 function renderHost(){
  if(!latestRoom)return;
+
  stopCountdown();
+
  const r=latestRoom;
  const q=r.currentQuestion||0;
  const players=Object.values(latestPlayers);
@@ -436,13 +504,16 @@ function renderHost(){
 
  if(r.status==="setup"){
   html+=`<div class="card"><h2>問題を設定しよう</h2>`;
+
   r.questions.forEach((question,i)=>{
    html+=`<h3>第${i+1}問</h3>
    <input id="title${i}" value="${escapeHTML(question.title)}" placeholder="問題文">`;
+
    question.options.forEach((op,j)=>{
     html+=`<input id="q${i}o${j}" value="${escapeHTML(op)}" placeholder="選択肢${j+1}">`;
    });
   });
+
   html+=`<button onclick="saveAndStart()">問題を保存する</button></div>`;
  }
 
@@ -489,20 +560,29 @@ function renderHost(){
  if(r.status==="result"){
   html+=renderResult(r,q);
   html+=`<div class="card">`;
-  if(q<9)html+=`<button onclick="nextQuestion()">次の問題へ</button>`;
-  else html+=`<button onclick="finishGame()">最終ランキングを発表する</button>`;
+
+  if(q<9){
+   html+=`<button onclick="nextQuestion()">次の問題へ</button>`;
+  }else{
+   html+=`<button onclick="finishGame()">最終ランキングを発表する</button>`;
+  }
+
   html+=`</div>`;
  }
 
- if(r.status==="finished")html+=renderRanking();
+ if(r.status==="finished"){
+  html+=renderRanking();
+ }
 
  app.innerHTML=html;
+
  if(r.status==="voting")startCountdown();
 }
 
 function renderResult(r,q){
  const result=r.lastResult;
  if(!result)return "";
+
  let html=`<div class="card wide center">
   <div class="tag">QUESTION ${q+1} RESULT</div>
   <h2>🎉 答え合わせ！ 🎉</h2>
@@ -513,8 +593,10 @@ function renderResult(r,q){
    ${result.winners.length>1?"<p>同率1位！どちらも正解！</p>":""}
   </div>
   <h3>投票結果</h3>`;
+
  result.counts.forEach(c=>{
   const width=result.maxVotes>0?Math.round(c.count/result.maxVotes*100):0;
+
   html+=`<div class="rank">
    <span>${escapeHTML(c.option)}</span><b>${c.count}票</b>
   </div>
@@ -522,6 +604,7 @@ function renderResult(r,q){
    <div style="height:7px;width:${width}%;background:linear-gradient(90deg,#a77b24,#f0d78c)"></div>
   </div>`;
  });
+
  html+=`</div>`;
  return html;
 }
@@ -558,7 +641,7 @@ async function saveAndStart(){
 }
 
 async function startGame(){
- if(!isHost || !latestRoom || latestRoom.status!=="waiting")return;
+ if(!isHost||!latestRoom||latestRoom.status!=="waiting")return;
 
  watchedQuestion=null;
  latestVotes={};
@@ -568,13 +651,18 @@ async function startGame(){
 
 function checkAutoClose(){
  if(!isHost||!latestRoom||latestRoom.status!=="voting"||closingVote)return;
+
  const players=Object.keys(latestPlayers);
  if(players.length===0)return;
- if(players.every(id=>latestVotes[id]))closeVote();
+
+ if(players.every(id=>latestVotes[id])){
+  closeVote();
+ }
 }
 
 async function closeVote(){
  if(!isHost||closingVote||!latestRoom||latestRoom.status!=="voting")return;
+
  closingVote=true;
  stopCountdown();
 
@@ -583,7 +671,11 @@ async function closeVote(){
   const question=latestRoom.questions[q];
   const voteSnap=await db.ref(`votes/${roomCode}/${q}`).get();
   const votes=voteSnap.val()||{};
-  const counts=question.options.map(option=>({option,count:0}));
+
+  const counts=question.options.map(option=>({
+   option,
+   count:0
+  }));
 
   Object.values(votes).forEach(v=>{
    const item=counts.find(c=>c.option===v.choice);
@@ -606,6 +698,7 @@ async function closeVote(){
   updates[`rooms/${roomCode}/voteEndsAt`]=null;
 
   await db.ref().update(updates);
+
  }catch(e){
   alert("投票の締め切りに失敗しました。もう一度試してね。");
  }finally{
@@ -615,32 +708,44 @@ async function closeVote(){
 
 async function revealResult(){
  if(!isHost||!latestRoom||latestRoom.status!=="closed")return;
- await db.ref("rooms/"+roomCode).update({status:"result"});
+
+ await db.ref("rooms/"+roomCode).update({
+  status:"result"
+ });
 }
 
 async function nextQuestion(){
  const q=(latestRoom.currentQuestion||0)+1;
+
  watchedQuestion=null;
  latestVotes={};
+
  await db.ref("rooms/"+roomCode).update(startVotingData(q));
 }
 
 async function finishGame(){
  stopCountdown();
  stopBGM();
- await db.ref("rooms/"+roomCode).update({status:"finished",voteEndsAt:null});
+
+ await db.ref("rooms/"+roomCode).update({
+  status:"finished",
+  voteEndsAt:null
+ });
 }
 
 function renderRanking(){
  const list=Object.values(latestPlayers).map(p=>({
-  name:p.name,score:Number(p.score||0)
+  name:p.name,
+  score:Number(p.score||0)
  })).sort((a,b)=>b.score-a.score);
 
  let rank=0;
  let previousScore=null;
+
  const rows=list.map((p,i)=>{
   if(previousScore===null||p.score!==previousScore)rank=i+1;
   previousScore=p.score;
+
   return `<div class="rank">
    <span>${rank}位　${escapeHTML(p.name)}</span>
    <b>${p.score}点</b>
@@ -668,7 +773,9 @@ function renderRanking(){
 
 async function renderPlayer(){
  if(!latestRoom)return;
+
  stopCountdown();
+
  const r=latestRoom;
  const q=r.currentQuestion||0;
 
@@ -730,6 +837,7 @@ async function renderPlayer(){
     <div class="timer" id="countdown">30</div>
     <p id="countdownLabel">秒で投票終了</p>
    </div>`;
+
    startCountdown();
    return;
   }
@@ -751,21 +859,33 @@ async function renderPlayer(){
     <p id="countdownLabel">秒で投票終了</p>
    </div>
   </div>`;
+
   startCountdown();
  }
 }
 
 async function submitVote(){
  const selected=document.querySelector('input[name="choice"]:checked');
- if(!selected){alert("答えを1つ選んでね");return;}
+
+ if(!selected){
+  alert("答えを1つ選んでね");
+  return;
+ }
+
  const q=latestRoom.currentQuestion||0;
  const ref=db.ref(`votes/${roomCode}/${q}/${uid}`);
  const existing=await ref.get();
- if(existing.exists()){renderPlayer();return;}
+
+ if(existing.exists()){
+  renderPlayer();
+  return;
+ }
+
  if(!latestRoom||latestRoom.status!=="voting"){
   alert("投票は終了しました。");
   return;
  }
+
  await ref.set({choice:selected.value});
  renderPlayer();
 }
