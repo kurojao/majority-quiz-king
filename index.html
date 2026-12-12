@@ -78,6 +78,116 @@ let closingVote=false;
 let watchedQuestion=null;
 let countdownInterval=null;
 
+// ===== 幹事専用 音声演出 =====
+let audioContext=null;
+let bgmTimer=null;
+let lastAudioStatus=null;
+let lastAudioQuestion=null;
+
+function unlockAudio(){
+ if(!isHost)return;
+ try{
+  if(!audioContext){
+   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+   if(!AudioContextClass)return;
+   audioContext=new AudioContextClass();
+  }
+  if(audioContext.state==="suspended"){
+   audioContext.resume().catch(e=>console.log("音声を再開できませんでした",e));
+  }
+ }catch(e){
+  console.log("音声を開始できませんでした",e);
+ }
+}
+
+function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
+ if(!isHost||!audioContext||audioContext.state!=="running")return;
+
+ const osc=audioContext.createOscillator();
+ const gain=audioContext.createGain();
+ const start=audioContext.currentTime+delay;
+
+ osc.type=type;
+ osc.frequency.setValueAtTime(freq,start);
+ gain.gain.setValueAtTime(0.001,start);
+ gain.gain.linearRampToValueAtTime(volume,start+0.03);
+ gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
+
+ osc.connect(gain);
+ gain.connect(audioContext.destination);
+ osc.start(start);
+ osc.stop(start+duration+0.05);
+}
+
+function playCue(type){
+ if(!isHost)return;
+ unlockAudio();
+
+ if(type==="start"){
+  [523,659,784,1047].forEach((n,i)=>playTone(n,0.5,"triangle",0.12,i*0.16));
+ }
+ if(type==="closed"){
+  playTone(440,0.5,"triangle",0.12);
+  playTone(330,0.7,"triangle",0.12,0.25);
+ }
+ if(type==="result"){
+  [784,988,1175].forEach((n,i)=>playTone(n,0.45,"triangle",0.12,i*0.17));
+ }
+ if(type==="winner"){
+  [523,659,784,1047,1319].forEach((n,i)=>playTone(n,0.7,"triangle",0.13,i*0.2));
+ }
+}
+
+function startBGM(){
+ stopBGM();
+ if(!isHost||!audioContext||audioContext.state!=="running")return;
+
+ const notes=[220,261.63,293.66,261.63];
+ let index=0;
+
+ bgmTimer=setInterval(()=>{
+  if(!isHost||!audioContext||audioContext.state!=="running")return;
+  playTone(notes[index%notes.length],0.65,"sine",0.025);
+  index++;
+ },750);
+}
+
+function stopBGM(){
+ if(bgmTimer){
+  clearInterval(bgmTimer);
+  bgmTimer=null;
+ }
+}
+
+function handleAudioState(room){
+ if(!isHost){
+  stopBGM();
+  return;
+ }
+
+ const status=room.status;
+ const question=room.currentQuestion||0;
+
+ if(status==="voting"){
+  if(lastAudioStatus!=="voting"||lastAudioQuestion!==question){
+   playCue("start");
+   startBGM();
+  }
+ }else{
+  stopBGM();
+
+  if(status!==lastAudioStatus){
+   if(status==="closed")playCue("closed");
+   if(status==="result")playCue("result");
+   if(status==="finished")playCue("winner");
+  }
+ }
+
+ lastAudioStatus=status;
+ lastAudioQuestion=question;
+}
+
+// ===== 基本機能 =====
 const app=document.getElementById("app");
 const VOTE_SECONDS=30;
 
@@ -155,6 +265,10 @@ auth.onAuthStateChanged(user=>{
 
 function showHome(){
  stopCountdown();
+ stopBGM();
+ lastAudioStatus=null;
+ lastAudioQuestion=null;
+
  app.innerHTML=`
  <div class="card wide center">
   <div class="tag">WELCOME TO THE SHOW</div>
@@ -172,8 +286,10 @@ function showHome(){
 
 async function createRoom(){
  try{
-  roomCode=makeCode();
   isHost=true;
+  unlockAudio();
+
+  roomCode=makeCode();
   const questions=defaultQuestions();
   await db.ref("rooms/"+roomCode).set({
    host:uid,status:"setup",currentQuestion:0,
@@ -189,11 +305,15 @@ async function joinRoom(){
  const code=document.getElementById("joinCode").value.trim().toUpperCase();
  const name=document.getElementById("joinName").value.trim();
  if(!code||!name){alert("ルームコードとニックネームを入力してね");return;}
+
  try{
   const snap=await db.ref("rooms/"+code).get();
   if(!snap.exists()){alert("ルームが見つかりません。コードを確認してね");return;}
   if(snap.val().status==="finished"){alert("このゲームは終了しています");return;}
-  roomCode=code;isHost=false;
+
+  isHost=false;
+  stopBGM();
+  roomCode=code;
   await db.ref(`players/${roomCode}/${uid}`).set({name,score:0});
   listen();
  }catch(e){
@@ -206,10 +326,15 @@ function listen(){
  db.ref("rooms/"+roomCode).on("value",snap=>{
   if(!snap.exists())return;
   latestRoom=snap.val();
+
+  // 幹事の画面だけ音声状態を確認
+  if(isHost)handleAudioState(latestRoom);
+
   if(isHost)renderHost();
   else renderPlayer();
   watchVotes();
  });
+
  db.ref("players/"+roomCode).on("value",snap=>{
   latestPlayers=snap.val()||{};
   if(isHost)renderHost();
@@ -371,10 +496,10 @@ async function saveAndStart(){
  });
 }
 
-/* 幹事がスタートボタンを押したときだけ第1問を開始 */
 async function startGame(){
  if(!isHost || !latestRoom || latestRoom.status!=="waiting")return;
 
+ unlockAudio();
  watchedQuestion=null;
  latestVotes={};
 
@@ -428,7 +553,6 @@ async function closeVote(){
  }
 }
 
-/* 幹事がボタンを押したときだけ結果を公開 */
 async function revealResult(){
  if(!isHost||!latestRoom||latestRoom.status!=="closed")return;
  await db.ref("rooms/"+roomCode).update({status:"result"});
@@ -443,10 +567,10 @@ async function nextQuestion(){
 
 async function finishGame(){
  stopCountdown();
+ stopBGM();
  await db.ref("rooms/"+roomCode).update({status:"finished",voteEndsAt:null});
 }
 
-/* 同点は同じ順位。次の順位は人数分飛ばす */
 function renderRanking(){
  const list=Object.values(latestPlayers).map(p=>({
   name:p.name,score:Number(p.score||0)
