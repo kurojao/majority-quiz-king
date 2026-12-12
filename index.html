@@ -92,7 +92,7 @@ function makeCode(){
 }
 
 function defaultQuestions(){
- return Array.from({length:5},(_,i)=>({
+ return Array.from({length:10},(_,i)=>({
   title:`第${i+1}問`,
   options:["選択肢A","選択肢B","選択肢C","選択肢D"]
  }));
@@ -269,7 +269,7 @@ function renderHost(){
     <div class="trophy">🏆</div>
     <div class="name">多数決クイズ王決定戦</div>
     <p>参加者：${players.length}人</p>
-    <p>全5問・各4択</p>
+    <p>全10問・各4択</p>
    </div>
    <p>参加者が揃ったら、ゲームを始めよう！</p>
    <button onclick="startGame()">🚀 ゲームスタート！！</button>
@@ -278,7 +278,7 @@ function renderHost(){
 
  if(r.status==="voting"){
   html+=`<div class="card center wide">
-   <div class="tag">QUESTION ${q+1} / 5</div>
+   <div class="tag">QUESTION ${q+1} / 10</div>
    <h2>投票受付中！</h2>
    <div class="timer" id="countdown">30</div>
    <p id="countdownLabel">秒</p>
@@ -303,7 +303,7 @@ function renderHost(){
  if(r.status==="result"){
   html+=renderResult(r,q);
   html+=`<div class="card">`;
-  if(q<4)html+=`<button onclick="nextQuestion()">次の問題へ</button>`;
+  if(q<9)html+=`<button onclick="nextQuestion()">次の問題へ</button>`;
   else html+=`<button onclick="finishGame()">最終ランキングを発表する</button>`;
   html+=`</div>`;
  }
@@ -343,7 +343,7 @@ function renderResult(r,q){
 async function saveAndStart(){
  const questions=[];
 
- for(let i=0;i<5;i++){
+ for(let i=0;i<10;i++){
   const title=document.getElementById("title"+i).value.trim();
   const options=[];
 
@@ -551,7 +551,7 @@ async function renderPlayer(){
   }
 
   app.innerHTML=`<div class="card">
-   <div class="tag center">QUESTION ${q+1} / 5</div>
+   <div class="tag center">QUESTION ${q+1} / 10</div>
    <h2 class="center">第${q+1}問</h2>
    <div class="goldline"></div>
    <h3>${escapeHTML(question.title)}</h3>
