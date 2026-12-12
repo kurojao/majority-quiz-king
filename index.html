@@ -326,12 +326,36 @@ function renderResult(r,q){
 
 async function saveAndStart(){
  const questions=[];
+
  for(let i=0;i<5;i++){
   const title=document.getElementById("title"+i).value.trim();
   const options=[];
+
   for(let j=0;j<4;j++){
    options.push(document.getElementById(`q${i}o${j}`).value.trim());
   }
+
+  if(!title||options.some(x=>!x)){
+   alert("問題文と4つの選択肢をすべて入力してね");
+   return;
+  }
+
+  questions.push({title,options});
+ }
+
+ watchedQuestion=null;
+ latestVotes={};
+
+ await db.ref("rooms/"+roomCode).update({
+  questions,
+  currentQuestion:0,
+  status:"waiting",
+  lastResult:null,
+  voteEndsAt:null
+ });
+}
+ 
+
   if(!title||options.some(x=>!x)){
    alert("問題文と4つの選択肢をすべて入力してね");return;
   }
