@@ -87,6 +87,7 @@ let bgmTimer=null;
 let lastAudioStatus=null;
 let lastAudioQuestion=null;
 
+// 音声ONボタン
 function enableHostAudio(){
  if(!isHost)return;
 
@@ -104,49 +105,49 @@ function enableHostAudio(){
 
   const ctx=audioContext;
 
-  // iPhone Safari向け：ボタンを押した操作中に音声を初期化
+  // ボタンを押した瞬間に音声を再開
+  const resumePromise=ctx.resume();
+
+  // ユーザー操作中にテスト音を準備
   const oscillator=ctx.createOscillator();
   const gain=ctx.createGain();
+  const now=ctx.currentTime;
 
   oscillator.type="sine";
-  oscillator.frequency.setValueAtTime(660,ctx.currentTime);
-  gain.gain.setValueAtTime(0.001,ctx.currentTime);
-  gain.gain.linearRampToValueAtTime(0.12,ctx.currentTime+0.025);
-  gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.28);
+  oscillator.frequency.setValueAtTime(880,now);
+
+  gain.gain.setValueAtTime(0.0001,now);
+  gain.gain.linearRampToValueAtTime(0.18,now+0.04);
+  gain.gain.exponentialRampToValueAtTime(0.0001,now+0.5);
 
   oscillator.connect(gain);
   gain.connect(ctx.destination);
-  oscillator.start();
-  oscillator.stop(ctx.currentTime+0.3);
 
-  const resumePromise=ctx.resume();
+  oscillator.start(now);
+  oscillator.stop(now+0.55);
 
   Promise.resolve(resumePromise).then(()=>{
    if(!isHost)return;
 
    audioEnabled=true;
 
-   // 音声ONのテスト音
-   playTone(880,0.35,"triangle",0.14,0);
-   setTimeout(()=>{
-    if(isHost&&audioEnabled){
-     playTone(1175,0.4,"triangle",0.14,0);
-    }
-   },180);
+   // 音声ON確認音
+   playTone(1046,0.4,"triangle",0.15,0);
+   playTone(1318,0.5,"triangle",0.15,0.2);
 
-   // 投票中にONにした場合はBGMも開始
    if(latestRoom&&latestRoom.status==="voting"){
     startBGM();
    }
 
    renderHost();
+
   }).catch(e=>{
-   console.log("音声を再開できませんでした",e);
-   alert("音声を有効にできませんでした。もう一度ボタンを押してね。");
+   console.log("音声エラー",e);
+   alert("音声を有効にできませんでした。もう一度押してね。");
   });
 
  }catch(e){
-  console.log("音声を開始できませんでした",e);
+  console.log("音声開始エラー",e);
   alert("音声を開始できませんでした。もう一度試してね。");
  }
 }
@@ -190,6 +191,7 @@ function playCue(type){
 
 function startBGM(){
  stopBGM();
+
  if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
 
  const notes=[220,261.63,293.66,261.63];
@@ -381,7 +383,6 @@ function listen(){
   if(!snap.exists())return;
   latestRoom=snap.val();
 
-  // 幹事の画面だけ音声状態を確認
   if(isHost)handleAudioState(latestRoom);
 
   if(isHost)renderHost();
