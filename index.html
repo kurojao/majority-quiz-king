@@ -35,6 +35,8 @@ button.secondary{background:#41434d;color:white;border-color:#777}
 .champion .name{font-size:clamp(27px,6vw,42px);color:var(--gold);font-weight:bold}
 .champion .score{font-size:24px}
 .tag{color:var(--gold);font-size:13px;letter-spacing:3px}
+.audio-box{background:#ffffff0b;border:1px solid #8d733d88;border-radius:12px;padding:12px;margin:12px 0}
+.audio-status{font-size:13px;color:var(--muted);text-align:center;margin:3px 0}
 @keyframes reveal{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes pulse{to{transform:scale(1.08);text-shadow:0 0 25px #ff6868}}
 .goldline{height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:15px 0}
@@ -80,28 +82,77 @@ let countdownInterval=null;
 
 // ===== 幹事専用 音声演出 =====
 let audioContext=null;
+let audioEnabled=false;
 let bgmTimer=null;
 let lastAudioStatus=null;
 let lastAudioQuestion=null;
 
-function unlockAudio(){
+function enableHostAudio(){
  if(!isHost)return;
+
  try{
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+
+  if(!AudioContextClass){
+   alert("このブラウザでは音声を利用できません。");
+   return;
+  }
+
   if(!audioContext){
-   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-   if(!AudioContextClass)return;
    audioContext=new AudioContextClass();
   }
-  if(audioContext.state==="suspended"){
-   audioContext.resume().catch(e=>console.log("音声を再開できませんでした",e));
-  }
+
+  const ctx=audioContext;
+
+  // iPhone Safari向け：ボタンを押した操作中に音声を初期化
+  const oscillator=ctx.createOscillator();
+  const gain=ctx.createGain();
+
+  oscillator.type="sine";
+  oscillator.frequency.setValueAtTime(660,ctx.currentTime);
+  gain.gain.setValueAtTime(0.001,ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.12,ctx.currentTime+0.025);
+  gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.28);
+
+  oscillator.connect(gain);
+  gain.connect(ctx.destination);
+  oscillator.start();
+  oscillator.stop(ctx.currentTime+0.3);
+
+  const resumePromise=ctx.resume();
+
+  Promise.resolve(resumePromise).then(()=>{
+   if(!isHost)return;
+
+   audioEnabled=true;
+
+   // 音声ONのテスト音
+   playTone(880,0.35,"triangle",0.14,0);
+   setTimeout(()=>{
+    if(isHost&&audioEnabled){
+     playTone(1175,0.4,"triangle",0.14,0);
+    }
+   },180);
+
+   // 投票中にONにした場合はBGMも開始
+   if(latestRoom&&latestRoom.status==="voting"){
+    startBGM();
+   }
+
+   renderHost();
+  }).catch(e=>{
+   console.log("音声を再開できませんでした",e);
+   alert("音声を有効にできませんでした。もう一度ボタンを押してね。");
+  });
+
  }catch(e){
   console.log("音声を開始できませんでした",e);
+  alert("音声を開始できませんでした。もう一度試してね。");
  }
 }
 
 function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
- if(!isHost||!audioContext||audioContext.state!=="running")return;
+ if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
 
  const osc=audioContext.createOscillator();
  const gain=audioContext.createGain();
@@ -120,8 +171,7 @@ function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
 }
 
 function playCue(type){
- if(!isHost)return;
- unlockAudio();
+ if(!isHost||!audioEnabled)return;
 
  if(type==="start"){
   [523,659,784,1047].forEach((n,i)=>playTone(n,0.5,"triangle",0.12,i*0.16));
@@ -140,13 +190,13 @@ function playCue(type){
 
 function startBGM(){
  stopBGM();
- if(!isHost||!audioContext||audioContext.state!=="running")return;
+ if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
 
  const notes=[220,261.63,293.66,261.63];
  let index=0;
 
  bgmTimer=setInterval(()=>{
-  if(!isHost||!audioContext||audioContext.state!=="running")return;
+  if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
   playTone(notes[index%notes.length],0.65,"sine",0.025);
   index++;
  },750);
@@ -266,6 +316,8 @@ auth.onAuthStateChanged(user=>{
 function showHome(){
  stopCountdown();
  stopBGM();
+ audioEnabled=false;
+ audioContext=null;
  lastAudioStatus=null;
  lastAudioQuestion=null;
 
@@ -287,7 +339,8 @@ function showHome(){
 async function createRoom(){
  try{
   isHost=true;
-  unlockAudio();
+  audioEnabled=false;
+  stopBGM();
 
   roomCode=makeCode();
   const questions=defaultQuestions();
@@ -312,6 +365,7 @@ async function joinRoom(){
   if(snap.val().status==="finished"){alert("このゲームは終了しています");return;}
 
   isHost=false;
+  audioEnabled=false;
   stopBGM();
   roomCode=code;
   await db.ref(`players/${roomCode}/${uid}`).set({name,score:0});
@@ -365,6 +419,12 @@ function renderHost(){
  let html=`<div class="card center">
   <div class="tag">HOST CONTROL ROOM</div>
   <h2>幹事画面</h2>
+
+  <div class="audio-box">
+   <button class="secondary" onclick="enableHostAudio()">🔊 音声をONにする・テスト</button>
+   <p class="audio-status">${audioEnabled?"✅ 音声ON！効果音・BGMが有効です":"音声OFF：最初に一度ボタンを押してね"}</p>
+  </div>
+
   <p>ルームコード</p>
   <div class="code">${roomCode}</div>
   <p class="small">参加者にこのコードを伝えてね。</p>
@@ -499,7 +559,6 @@ async function saveAndStart(){
 async function startGame(){
  if(!isHost || !latestRoom || latestRoom.status!=="waiting")return;
 
- unlockAudio();
  watchedQuestion=null;
  latestVotes={};
 
