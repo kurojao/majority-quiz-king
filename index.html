@@ -7,27 +7,91 @@
 <title>多数決クイズ王決定戦</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;background:#f5f3ee;color:#292929;font-family:Arial,"Noto Sans JP",sans-serif}
-main{max-width:650px;margin:auto}
-h1{text-align:center;font-size:27px;color:#343434}
-h2{font-size:21px}
-.card{background:white;padding:20px;border-radius:16px;margin:16px 0;box-shadow:0 3px 12px #0000000c}
-input,button{width:100%;padding:13px;margin:7px 0;border-radius:9px;font-size:16px}
-input{border:1px solid #ccc}
-button{border:0;background:#333;color:white;font-weight:bold;cursor:pointer}
-button.secondary{background:#777}
+:root{--gold:#e8c66a;--dark:#101116;--panel:#1b1d25;--muted:#a9a9b2}
+body{
+ margin:0;padding:20px;background:radial-gradient(ellipse at top,#34313a,#101116 65%);
+ color:#fff;font-family:Arial,"Noto Sans JP",sans-serif;min-height:100vh
+}
+main{max-width:850px;margin:auto}
+h1{text-align:center;font-size:clamp(25px,5vw,42px);color:var(--gold);letter-spacing:2px;text-shadow:0 0 18px #d5a83c66}
+h2{font-size:23px;color:var(--gold)}
+h3{font-size:19px}
+.card{
+ background:linear-gradient(145deg,#242630,#171820);
+ border:1px solid #8d733d66;border-radius:16px;
+ padding:22px;margin:18px 0;box-shadow:0 8px 28px #0007
+}
+input,button{
+ width:100%;padding:14px;margin:7px 0;border-radius:9px;
+ font-size:16px
+}
+input{background:#fff;color:#222;border:1px solid #ccc}
+button{
+ border:1px solid #f0d78c;background:linear-gradient(110deg,#a77b24,#f0d78c,#a77b24);
+ color:#17130a;font-weight:bold;cursor:pointer
+}
 button:disabled{opacity:.5}
-.option{display:block;padding:12px;margin:8px 0;border:1px solid #ddd;border-radius:9px}
-.option input{width:auto;margin-right:8px}
-.small{font-size:13px;color:#777}
-.result{background:#f4f0e8;padding:15px;border-radius:10px;margin:10px 0}
+button.secondary{background:#41434d;color:white;border-color:#777}
+.small{font-size:13px;color:var(--muted)}
+.option{
+ display:block;padding:14px;margin:10px 0;
+ border:1px solid #777;border-radius:10px;background:#ffffff0b
+}
+.option input{width:auto;margin-right:10px}
+.result{
+ background:linear-gradient(135deg,#3a2d16,#1c1b19);
+ border:1px solid var(--gold);padding:18px;border-radius:12px;margin:14px 0;
+ text-align:center;animation:reveal .8s ease both
+}
+.result h2{font-size:clamp(25px,5vw,38px)}
+.rank{
+ display:flex;justify-content:space-between;align-items:center;
+ padding:15px;border-bottom:1px solid #ffffff22;font-size:17px
+}
+.rank:first-of-type{color:var(--gold)}
+.banner{
+ text-align:center;padding:12px;color:var(--gold);
+ border-top:1px solid #a98a46;border-bottom:1px solid #a98a46;
+ letter-spacing:3px;font-weight:bold;margin:12px 0
+}
+.code{
+ font-size:clamp(35px,8vw,55px);font-weight:bold;
+ color:var(--gold);letter-spacing:7px;text-align:center
+}
+.timer{
+ font-size:clamp(35px,8vw,60px);font-weight:bold;
+ color:var(--gold);text-align:center;text-shadow:0 0 18px #e8c66a66
+}
+.timer.urgent{color:#ff6868;animation:pulse .6s infinite alternate}
+.champion{
+ text-align:center;padding:25px 10px;
+ border:2px solid var(--gold);border-radius:16px;
+ background:radial-gradient(ellipse,#59451e,#171820 70%);
+ animation:reveal 1s ease both
+}
+.champion .trophy{font-size:65px}
+.champion .name{font-size:clamp(27px,6vw,42px);color:var(--gold);font-weight:bold}
+.champion .score{font-size:24px}
+.tag{color:var(--gold);font-size:13px;letter-spacing:3px}
+@keyframes reveal{
+ from{opacity:0;transform:translateY(18px) scale(.97)}
+ to{opacity:1;transform:translateY(0) scale(1)}
+}
+@keyframes pulse{to{transform:scale(1.08);text-shadow:0 0 25px #ff6868}}
+@keyframes shine{0%,100%{box-shadow:0 0 8px #e8c66a22}50%{box-shadow:0 0 25px #e8c66a88}}
+.goldline{height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:15px 0}
+.center{text-align:center}
 .hidden{display:none}
-.rank{display:flex;justify-content:space-between;padding:12px;border-bottom:1px solid #eee}
+@media(min-width:700px){
+ body{padding:30px}
+ .wide{padding:30px}
+}
 </style>
 </head>
 <body>
 <main>
 <h1>🏆 多数決クイズ王決定戦</h1>
+<div class="banner">THE MAJORITY QUIZ CHAMPIONSHIP</div>
 <div id="app"></div>
 </main>
 
@@ -45,370 +109,425 @@ const firebaseConfig = {
 };
 
 firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const db = firebase.database();
+const auth=firebase.auth();
+const db=firebase.database();
 
-let uid = null;
-let roomCode = "";
-let isHost = false;
-let latestRoom = null;
-let latestPlayers = {};
-let latestVotes = {};
-let closingVote = false;
-let watchedQuestion = null;
+let uid=null;
+let roomCode="";
+let isHost=false;
+let latestRoom=null;
+let latestPlayers={};
+let latestVotes={};
+let closingVote=false;
+let watchedQuestion=null;
+let countdownInterval=null;
 
-const app = document.getElementById("app");
+const app=document.getElementById("app");
+const VOTE_SECONDS=30;
 
 function escapeHTML(s){
-  return String(s ?? "").replace(/[&<>"']/g,c=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-  }[c]));
+ return String(s??"").replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
 }
 
 function makeCode(){
-  return Math.random().toString(36).substring(2,8).toUpperCase();
+ return Math.random().toString(36).substring(2,8).toUpperCase();
 }
 
 function defaultQuestions(){
-  return Array.from({length:5},(_,i)=>({
-    title:`第${i+1}問`,
-    options:["選択肢A","選択肢B","選択肢C","選択肢D"]
-  }));
+ return Array.from({length:5},(_,i)=>({
+  title:`第${i+1}問`,
+  options:["選択肢A","選択肢B","選択肢C","選択肢D"]
+ }));
+}
+
+function stopCountdown(){
+ if(countdownInterval){
+  clearInterval(countdownInterval);
+  countdownInterval=null;
+ }
+}
+
+function startCountdown(){
+ stopCountdown();
+ if(!latestRoom||latestRoom.status!=="voting")return;
+
+ const update=()=>{
+  const end=Number(latestRoom.voteEndsAt||0);
+  const remaining=Math.max(0,Math.ceil((end-Date.now())/1000));
+  const el=document.getElementById("countdown");
+  if(el){
+   el.textContent=remaining;
+   el.classList.toggle("urgent",remaining<=10);
+  }
+  if(remaining<=0&&isHost){
+   stopCountdown();
+   closeVote();
+  }
+ };
+ update();
+ countdownInterval=setInterval(update,500);
+}
+
+function startVotingData(q){
+ return {
+  currentQuestion:q,
+  status:"voting",
+  lastResult:null,
+  voteEndsAt:Date.now()+VOTE_SECONDS*1000
+ };
 }
 
 auth.signInAnonymously().catch(e=>{
-  app.innerHTML="<div class='card'>ログインに失敗しました。ページを再読み込みしてください。</div>";
+ app.innerHTML="<div class='card'>ログインに失敗しました。ページを再読み込みしてください。</div>";
 });
 
 auth.onAuthStateChanged(user=>{
-  if(user){
-    uid=user.uid;
-    showHome();
-  }
+ if(user){
+  uid=user.uid;
+  showHome();
+ }
 });
 
 function showHome(){
-  app.innerHTML=`
-  <div class="card">
-    <h2>幹事の方</h2>
-    <p>新しいクイズを作成します。</p>
-    <button onclick="createRoom()">ゲームを作成する</button>
-  </div>
-  <div class="card">
-    <h2>参加者の方</h2>
-    <input id="joinCode" placeholder="ルームコード（6文字）" maxlength="6">
-    <input id="joinName" placeholder="ニックネーム">
-    <button onclick="joinRoom()">ゲームに参加する</button>
-  </div>`;
+ stopCountdown();
+ app.innerHTML=`
+ <div class="card wide center">
+  <div class="tag">WELCOME TO THE SHOW</div>
+  <h2>クイズ大会へようこそ！</h2>
+  <p>みんなで予想して、クイズ王を決めよう！</p>
+  <button onclick="createRoom()">ゲームを作成する</button>
+ </div>
+ <div class="card">
+  <h2>参加者の方</h2>
+  <input id="joinCode" placeholder="ルームコード（6文字）" maxlength="6">
+  <input id="joinName" placeholder="ニックネーム">
+  <button onclick="joinRoom()">ゲームに参加する</button>
+ </div>`;
 }
 
 async function createRoom(){
+ try{
   roomCode=makeCode();
   isHost=true;
   const questions=defaultQuestions();
   await db.ref("rooms/"+roomCode).set({
-    host:uid,
-    status:"setup",
-    currentQuestion:0,
-    questions:questions,
-    lastResult:null,
-    createdAt:Date.now()
+   host:uid,status:"setup",currentQuestion:0,
+   questions,lastResult:null,createdAt:Date.now()
   });
   listen();
+ }catch(e){
+  alert("ゲームを作成できませんでした。通信状態を確認してね。");
+ }
 }
 
 async function joinRoom(){
-  const code=document.getElementById("joinCode").value.trim().toUpperCase();
-  const name=document.getElementById("joinName").value.trim();
-  if(!code||!name){alert("ルームコードとニックネームを入力してね");return;}
+ const code=document.getElementById("joinCode").value.trim().toUpperCase();
+ const name=document.getElementById("joinName").value.trim();
+ if(!code||!name){alert("ルームコードとニックネームを入力してね");return;}
+ try{
   const snap=await db.ref("rooms/"+code).get();
   if(!snap.exists()){alert("ルームが見つかりません。コードを確認してね");return;}
   if(snap.val().status==="finished"){alert("このゲームは終了しています");return;}
-  roomCode=code;
-  isHost=false;
+  roomCode=code;isHost=false;
   await db.ref(`players/${roomCode}/${uid}`).set({name,score:0});
   listen();
+ }catch(e){
+  alert("参加できませんでした。もう一度試してね。");
+ }
 }
 
 function listen(){
-  db.ref("rooms/"+roomCode).on("value",snap=>{
-    if(!snap.exists())return;
-    latestRoom=snap.val();
-    if(isHost)renderHost();
-    else renderPlayer();
-    watchVotes();
-  });
-  db.ref("players/"+roomCode).on("value",snap=>{
-    latestPlayers=snap.val()||{};
-    if(isHost)renderHost();
-    else renderPlayer();
-    checkAutoClose();
-  });
+ stopCountdown();
+ db.ref("rooms/"+roomCode).on("value",snap=>{
+  if(!snap.exists())return;
+  latestRoom=snap.val();
+  if(isHost)renderHost();
+  else renderPlayer();
+  watchVotes();
+ });
+ db.ref("players/"+roomCode).on("value",snap=>{
+  latestPlayers=snap.val()||{};
+  if(isHost)renderHost();
+  else renderPlayer();
+  checkAutoClose();
+ });
 }
 
 function watchVotes(){
-  if(!isHost||!latestRoom||latestRoom.status!=="voting")return;
-  const q=latestRoom.currentQuestion||0;
-  if(watchedQuestion===q)return;
-  watchedQuestion=q;
-  latestVotes={};
-  db.ref(`votes/${roomCode}/${q}`).on("value",snap=>{
-    latestVotes=snap.val()||{};
-    checkAutoClose();
-  });
+ if(!isHost||!latestRoom||latestRoom.status!=="voting")return;
+ const q=latestRoom.currentQuestion||0;
+ if(watchedQuestion===q)return;
+ watchedQuestion=q;
+ latestVotes={};
+ db.ref(`votes/${roomCode}/${q}`).on("value",snap=>{
+  latestVotes=snap.val()||{};
+  checkAutoClose();
+ });
 }
 
 function renderHost(){
-  if(!latestRoom)return;
-  const r=latestRoom;
-  const q=r.currentQuestion||0;
-  const players=Object.values(latestPlayers);
-  let html=`<div class="card">
-    <h2>幹事画面</h2>
-    <p>ルームコード</p>
-    <h1>${roomCode}</h1>
-    <p class="small">参加者にこのコードを伝えてね。</p>
-    <p>参加者：${players.length}人</p>
-    ${players.map(p=>`<span>${escapeHTML(p.name)}　</span>`).join("")}
+ if(!latestRoom)return;
+ stopCountdown();
+ const r=latestRoom;
+ const q=r.currentQuestion||0;
+ const players=Object.values(latestPlayers);
+ let html=`<div class="card center">
+  <div class="tag">HOST CONTROL ROOM</div>
+  <h2>幹事画面</h2>
+  <p>ルームコード</p>
+  <div class="code">${roomCode}</div>
+  <p class="small">参加者にこのコードを伝えてね。</p>
+  <div class="goldline"></div>
+  <h3>参加者：${players.length}人</h3>
+  ${players.map(p=>`<span>${escapeHTML(p.name)}　</span>`).join("")}
+ </div>`;
+
+ if(r.status==="setup"){
+  html+=`<div class="card"><h2>問題を設定しよう</h2>`;
+  r.questions.forEach((question,i)=>{
+   html+=`<h3>第${i+1}問</h3>
+   <input id="title${i}" value="${escapeHTML(question.title)}" placeholder="問題文">`;
+   question.options.forEach((op,j)=>{
+    html+=`<input id="q${i}o${j}" value="${escapeHTML(op)}" placeholder="選択肢${j+1}">`;
+   });
+  });
+  html+=`<button onclick="saveAndStart()">保存してゲーム開始</button></div>`;
+ }
+
+ if(r.status==="voting"){
+  html+=`<div class="card center wide">
+   <div class="tag">QUESTION ${q+1} / 5</div>
+   <h2>投票受付中！</h2>
+   <div class="timer" id="countdown">30</div>
+   <p>秒</p>
+   <div class="goldline"></div>
+   <h3>投票済み：${Object.keys(latestVotes).length} / ${players.length}人</h3>
+   <button onclick="closeVote()">投票を締め切る</button>
+   <p class="small">全員が投票すると自動で締め切られるよ。</p>
   </div>`;
+ }
 
-  if(r.status==="setup"){
-    html+=`<div class="card"><h2>問題を設定しよう</h2>`;
-    r.questions.forEach((question,i)=>{
-      html+=`<h3>第${i+1}問</h3>
-      <input id="title${i}" value="${escapeHTML(question.title)}" placeholder="問題文">`;
-      question.options.forEach((op,j)=>{
-        html+=`<input id="q${i}o${j}" value="${escapeHTML(op)}" placeholder="選択肢${j+1}">`;
-      });
-    });
-    html+=`<button onclick="saveAndStart()">保存してゲーム開始</button></div>`;
-  }
+ if(r.status==="result"){
+  html+=renderResult(r,q);
+  html+=`<div class="card">`;
+  if(q<4)html+=`<button onclick="nextQuestion()">次の問題へ</button>`;
+  else html+=`<button onclick="finishGame()">最終ランキングを発表する</button>`;
+  html+=`</div>`;
+ }
 
-  if(r.status==="voting"){
-    html+=`<div class="card">
-      <h2>第${q+1}問 投票中</h2>
-      <p>投票済み：${Object.keys(latestVotes).length} / ${players.length}人</p>
-      <button onclick="closeVote()">投票を締め切る</button>
-      <p class="small">全員が投票すると自動で締め切られるよ。</p>
-    </div>`;
-  }
-
-  if(r.status==="result"){
-    html+=renderResult(r,q);
-    html+=`<div class="card">`;
-    if(q<4){
-      html+=`<button onclick="nextQuestion()">次の問題へ</button>`;
-    }else{
-      html+=`<button onclick="finishGame()">最終ランキングを発表する</button>`;
-    }
-    html+=`</div>`;
-  }
-
-  if(r.status==="finished"){
-    html+=renderRanking();
-  }
-
-  app.innerHTML=html;
+ if(r.status==="finished")html+=renderRanking();
+ app.innerHTML=html;
+ if(r.status==="voting")startCountdown();
 }
 
 function renderResult(r,q){
-  const result=r.lastResult;
-  if(!result)return "";
-  let html=`<div class="card">
-    <h2>第${q+1}問 結果発表！</h2>
-    <div class="result">
-      <h3>最多得票の答え</h3>
-      <h2>${result.winners.map(escapeHTML).join(" ／ ")}</h2>
-      <p>${result.maxVotes}票</p>
-      ${result.winners.length>1?"同率1位！どちらも正解だよ！":""}
-    </div>`;
-  result.counts.forEach(c=>{
-    html+=`<div class="rank"><span>${escapeHTML(c.option)}</span><b>${c.count}票</b></div>`;
-  });
-  html+=`</div>`;
-  return html;
+ const result=r.lastResult;
+ if(!result)return "";
+ let html=`<div class="card wide center">
+  <div class="tag">QUESTION ${q+1} RESULT</div>
+  <h2>🎉 答え合わせ！ 🎉</h2>
+  <div class="result">
+   <div class="tag">MOST POPULAR ANSWER</div>
+   <h2>${result.winners.map(escapeHTML).join(" ／ ")}</h2>
+   <h3>${result.maxVotes}票</h3>
+   ${result.winners.length>1?"<p>同率1位！どちらも正解！</p>":""}
+  </div>
+  <h3>投票結果</h3>`;
+ result.counts.forEach(c=>{
+  const width=result.maxVotes>0?Math.round(c.count/result.maxVotes*100):0;
+  html+=`<div class="rank">
+   <span>${escapeHTML(c.option)}</span><b>${c.count}票</b>
+  </div>
+  <div style="height:7px;background:#ffffff20;border-radius:9px;overflow:hidden">
+   <div style="height:7px;width:${width}%;background:linear-gradient(90deg,#a77b24,#f0d78c)"></div>
+  </div>`;
+ });
+ html+=`</div>`;
+ return html;
 }
 
 async function saveAndStart(){
-  const questions=[];
-  for(let i=0;i<5;i++){
-    const title=document.getElementById("title"+i).value.trim();
-    const options=[];
-    for(let j=0;j<4;j++){
-      options.push(document.getElementById(`q${i}o${j}`).value.trim());
-    }
-    if(!title||options.some(x=>!x)){
-      alert("問題文と4つの選択肢をすべて入力してね");
-      return;
-    }
-    questions.push({title,options});
+ const questions=[];
+ for(let i=0;i<5;i++){
+  const title=document.getElementById("title"+i).value.trim();
+  const options=[];
+  for(let j=0;j<4;j++){
+   options.push(document.getElementById(`q${i}o${j}`).value.trim());
   }
-  await db.ref("rooms/"+roomCode).update({
-    questions,
-    currentQuestion:0,
-    status:"voting"
-  });
+  if(!title||options.some(x=>!x)){
+   alert("問題文と4つの選択肢をすべて入力してね");return;
+  }
+  questions.push({title,options});
+ }
+ watchedQuestion=null;
+ latestVotes={};
+ await db.ref("rooms/"+roomCode).update({
+  questions,...startVotingData(0)
+ });
 }
 
 function checkAutoClose(){
-  if(!isHost||!latestRoom||latestRoom.status!=="voting"||closingVote)return;
-  const players=Object.keys(latestPlayers);
-  if(players.length===0)return;
-  const allVoted=players.every(id=>latestVotes[id]);
-  if(allVoted)closeVote();
+ if(!isHost||!latestRoom||latestRoom.status!=="voting"||closingVote)return;
+ const players=Object.keys(latestPlayers);
+ if(players.length===0)return;
+ if(players.every(id=>latestVotes[id]))closeVote();
 }
 
 async function closeVote(){
-  if(!isHost||closingVote||!latestRoom||latestRoom.status!=="voting")return;
-  closingVote=true;
-  try{
-    const q=latestRoom.currentQuestion||0;
-    const question=latestRoom.questions[q];
-    const voteSnap=await db.ref(`votes/${roomCode}/${q}`).get();
-    const votes=voteSnap.val()||{};
-    const counts=question.options.map(option=>({
-      option,count:0
-    }));
-    Object.values(votes).forEach(v=>{
-      const item=counts.find(c=>c.option===v.choice);
-      if(item)item.count++;
-    });
-    const maxVotes=Math.max(...counts.map(c=>c.count));
-    const winners=counts.filter(c=>c.count===maxVotes).map(c=>c.option);
-    const updates={};
-    Object.entries(votes).forEach(([id,v])=>{
-      if(winners.includes(v.choice)){
-        const score=Number(latestPlayers[id]?.score||0)+1;
-        updates[`players/${roomCode}/${id}/score`]=score;
-      }
-    });
-    updates[`rooms/${roomCode}/lastResult`]={
-      counts,winners,maxVotes
-    };
-    updates[`rooms/${roomCode}/status`]="result";
-    await db.ref().update(updates);
-  }catch(e){
-    alert("結果の集計に失敗しました。もう一度試してね。");
-  }finally{
-    closingVote=false;
-  }
+ if(!isHost||closingVote||!latestRoom||latestRoom.status!=="voting")return;
+ closingVote=true;
+ stopCountdown();
+ try{
+  const q=latestRoom.currentQuestion||0;
+  const question=latestRoom.questions[q];
+  const voteSnap=await db.ref(`votes/${roomCode}/${q}`).get();
+  const votes=voteSnap.val()||{};
+  const counts=question.options.map(option=>({option,count:0}));
+  Object.values(votes).forEach(v=>{
+   const item=counts.find(c=>c.option===v.choice);
+   if(item)item.count++;
+  });
+  const maxVotes=Math.max(0,...counts.map(c=>c.count));
+  const winners=counts.filter(c=>c.count===maxVotes).map(c=>c.option);
+  const updates={};
+  Object.entries(votes).forEach(([id,v])=>{
+   if(winners.includes(v.choice)){
+    const score=Number(latestPlayers[id]?.score||0)+1;
+    updates[`players/${roomCode}/${id}/score`]=score;
+   }
+  });
+  updates[`rooms/${roomCode}/lastResult`]={counts,winners,maxVotes};
+  updates[`rooms/${roomCode}/status`]="result";
+  updates[`rooms/${roomCode}/voteEndsAt`]=null;
+  await db.ref().update(updates);
+ }catch(e){
+  alert("結果の集計に失敗しました。もう一度試してね。");
+ }finally{
+  closingVote=false;
+ }
 }
 
 async function nextQuestion(){
-  const q=(latestRoom.currentQuestion||0)+1;
-  watchedQuestion=null;
-  latestVotes={};
-  await db.ref("rooms/"+roomCode).update({
-    currentQuestion:q,
-    status:"voting",
-    lastResult:null
-  });
+ const q=(latestRoom.currentQuestion||0)+1;
+ watchedQuestion=null;latestVotes={};
+ await db.ref("rooms/"+roomCode).update(startVotingData(q));
 }
 
 async function finishGame(){
-  await db.ref("rooms/"+roomCode).update({status:"finished"});
+ stopCountdown();
+ await db.ref("rooms/"+roomCode).update({status:"finished",voteEndsAt:null});
 }
 
-/* 最終ランキング：同点は同じ順位、次の順位は人数分飛ばす */
+/* 同点は同じ順位。次の順位は人数分飛ばす */
 function renderRanking(){
-  const list=Object.entries(latestPlayers).map(([id,p])=>({
-    name:p.name,
-    score:Number(p.score||0)
-  }));
+ const list=Object.values(latestPlayers).map(p=>({
+  name:p.name,score:Number(p.score||0)
+ })).sort((a,b)=>b.score-a.score);
 
-  list.sort((a,b)=>b.score-a.score);
+ let rank=0;
+ let previousScore=null;
+ const rows=list.map((p,i)=>{
+  if(previousScore===null||p.score!==previousScore)rank=i+1;
+  previousScore=p.score;
+  return `<div class="rank">
+   <span>${rank}位　${escapeHTML(p.name)}</span>
+   <b>${p.score}点</b>
+  </div>`;
+ }).join("");
 
-  let rank=0;
-  let previousScore=null;
+ const topScore=list.length?list[0].score:null;
+ const champions=list.filter(p=>p.score===topScore);
 
-  const rows=list.map((p,i)=>{
-    if(previousScore===null || p.score!==previousScore){
-      rank=i+1;
-    }
-    previousScore=p.score;
-
-    return `
-      <div class="rank">
-        <span>${rank}位　${escapeHTML(p.name)}</span>
-        <b>${p.score}点</b>
-      </div>`;
-  });
-
-  return `
-    <div class="card">
-      <h2>🏆 最終ランキング 🏆</h2>
-      ${rows.join("")}
-    </div>`;
+ return `<div class="card wide">
+  <div class="tag center">FINAL CHAMPIONSHIP</div>
+  <h2 class="center">🏆 最終ランキング 🏆</h2>
+  ${champions.length?`
+   <div class="champion">
+    <div class="trophy">🏆</div>
+    <div class="tag">QUIZ KING</div>
+    <div class="name">${champions.map(p=>escapeHTML(p.name)).join(" ／ ")}</div>
+    <div class="score">${topScore}点</div>
+    <p>優勝おめでとう！！</p>
+   </div>`:""}
+  <div class="goldline"></div>
+  ${rows}
+ </div>`;
 }
 
 async function renderPlayer(){
-  if(!latestRoom)return;
-  const r=latestRoom;
-  const q=r.currentQuestion||0;
+ if(!latestRoom)return;
+ stopCountdown();
+ const r=latestRoom;
+ const q=r.currentQuestion||0;
 
-  if(r.status==="finished"){
-    app.innerHTML=`<div class="card"><h2>🏆 ゲーム終了！</h2>${renderRanking()}</div>`;
-    return;
+ if(r.status==="finished"){
+  app.innerHTML=`<div class="card center">
+   <div class="tag">THE GAME IS OVER</div>
+   <h2>🏆 ゲーム終了！ 🏆</h2>
+   </div>${renderRanking()}`;
+  return;
+ }
+
+ if(r.status==="result"){
+  app.innerHTML=`${renderResult(r,q)}
+   <div class="card center"><p>次の問題が始まるまで待ってね。</p></div>`;
+  return;
+ }
+
+ if(r.status==="setup"){
+  app.innerHTML="<div class='card center'>幹事が問題を準備中です。少し待ってね。</div>";
+  return;
+ }
+
+ if(r.status==="voting"){
+  const question=r.questions[q];
+  const voteRef=db.ref(`votes/${roomCode}/${q}/${uid}`);
+  const myVote=(await voteRef.get()).val();
+  if(!latestRoom||latestRoom.status!=="voting"||latestRoom.currentQuestion!==q)return;
+
+  if(myVote){
+   app.innerHTML=`<div class="card center">
+    <div class="tag">YOUR VOTE HAS BEEN RECEIVED</div>
+    <h2>投票ありがとう！</h2>
+    <p>みんなの投票が終わるまで待ってね。</p>
+    <div class="timer" id="countdown">30</div><p>秒</p>
+   </div>`;
+   startCountdown();
+   return;
   }
 
-  if(r.status==="result"){
-    app.innerHTML=`<div class="card">
-      <h2>第${q+1}問 結果発表！</h2>
-      ${renderResult(r,q)}
-      <p>次の問題が始まるまで待ってね。</p>
-    </div>`;
-    return;
-  }
-
-  if(r.status==="setup"){
-    app.innerHTML="<div class='card'>幹事が問題を準備中です。少し待ってね。</div>";
-    return;
-  }
-
-  if(r.status==="voting"){
-    const question=r.questions[q];
-    const voteRef=db.ref(`votes/${roomCode}/${q}/${uid}`);
-    const myVote=(await voteRef.get()).val();
-
-    if(!latestRoom||latestRoom.status!=="voting"||latestRoom.currentQuestion!==q)return;
-
-    if(myVote){
-      app.innerHTML=`<div class="card">
-        <h2>第${q+1}問</h2>
-        <p>投票ありがとう！</p>
-        <p>みんなの投票が終わるまで待ってね。</p>
-      </div>`;
-      return;
-    }
-
-    app.innerHTML=`<div class="card">
-      <h2>第${q+1}問</h2>
-      <h3>${escapeHTML(question.title)}</h3>
-      <p>最多得票になりそうな答えを1つ選んでね！</p>
-      <div id="choices">
-      ${question.options.map((op,i)=>`
-        <label class="option">
-          <input type="radio" name="choice" value="${escapeHTML(op)}">
-          ${escapeHTML(op)}
-        </label>`).join("")}
-      </div>
-      <button onclick="submitVote()">この答えに投票する</button>
-    </div>`;
-  }
+  app.innerHTML=`<div class="card">
+   <div class="tag center">QUESTION ${q+1} / 5</div>
+   <h2 class="center">第${q+1}問</h2>
+   <div class="goldline"></div>
+   <h3>${escapeHTML(question.title)}</h3>
+   <p>最多得票になりそうな答えを1つ選んでね！</p>
+   ${question.options.map(op=>`
+    <label class="option">
+     <input type="radio" name="choice" value="${escapeHTML(op)}">
+     ${escapeHTML(op)}
+    </label>`).join("")}
+   <button onclick="submitVote()">この答えに投票する</button>
+   <div class="center">
+    <div class="timer" id="countdown">30</div>
+    <p>秒で投票終了</p>
+   </div>
+  </div>`;
+  startCountdown();
+ }
 }
 
 async function submitVote(){
-  const selected=document.querySelector('input[name="choice"]:checked');
-  if(!selected){alert("答えを1つ選んでね");return;}
-  const q=latestRoom.currentQuestion||0;
-  const ref=db.ref(`votes/${roomCode}/${q}/${uid}`);
-  const existing=await ref.get();
-  if(existing.exists()){
-    renderPlayer();
-    return;
-  }
-  await ref.set({choice:selected.value});
-  renderPlayer();
+ const selected=document.querySelector('input[name="choice"]:checked');
+ if(!selected){alert("答えを1つ選んでね");return;}
+ const q=latestRoom.currentQuestion||0;
+ const ref=db.ref(`votes/${roomCode}/${q}/${uid}`);
+ const existing=await ref.get();
+ if(existing.exists()){renderPlayer();return;}
+ await ref.set({choice:selected.value});
+ renderPlayer();
 }
 </script>
 </body>
