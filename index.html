@@ -8,84 +8,40 @@
 <style>
 *{box-sizing:border-box}
 :root{--gold:#e8c66a;--dark:#101116;--panel:#1b1d25;--muted:#a9a9b2}
-body{
- margin:0;padding:20px;background:radial-gradient(ellipse at top,#34313a,#101116 65%);
- color:#fff;font-family:Arial,"Noto Sans JP",sans-serif;min-height:100vh
-}
+body{margin:0;padding:20px;background:radial-gradient(ellipse at top,#34313a,#101116 65%);color:#fff;font-family:Arial,"Noto Sans JP",sans-serif;min-height:100vh}
 main{max-width:850px;margin:auto}
 h1{text-align:center;font-size:clamp(25px,5vw,42px);color:var(--gold);letter-spacing:2px;text-shadow:0 0 18px #d5a83c66}
 h2{font-size:23px;color:var(--gold)}
 h3{font-size:19px}
-.card{
- background:linear-gradient(145deg,#242630,#171820);
- border:1px solid #8d733d66;border-radius:16px;
- padding:22px;margin:18px 0;box-shadow:0 8px 28px #0007
-}
-input,button{
- width:100%;padding:14px;margin:7px 0;border-radius:9px;
- font-size:16px
-}
+.card{background:linear-gradient(145deg,#242630,#171820);border:1px solid #8d733d66;border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 8px 28px #0007}
+input,button{width:100%;padding:14px;margin:7px 0;border-radius:9px;font-size:16px}
 input{background:#fff;color:#222;border:1px solid #ccc}
-button{
- border:1px solid #f0d78c;background:linear-gradient(110deg,#a77b24,#f0d78c,#a77b24);
- color:#17130a;font-weight:bold;cursor:pointer
-}
+button{border:1px solid #f0d78c;background:linear-gradient(110deg,#a77b24,#f0d78c,#a77b24);color:#17130a;font-weight:bold;cursor:pointer}
 button:disabled{opacity:.5}
 button.secondary{background:#41434d;color:white;border-color:#777}
 .small{font-size:13px;color:var(--muted)}
-.option{
- display:block;padding:14px;margin:10px 0;
- border:1px solid #777;border-radius:10px;background:#ffffff0b
-}
+.option{display:block;padding:14px;margin:10px 0;border:1px solid #777;border-radius:10px;background:#ffffff0b}
 .option input{width:auto;margin-right:10px}
-.result{
- background:linear-gradient(135deg,#3a2d16,#1c1b19);
- border:1px solid var(--gold);padding:18px;border-radius:12px;margin:14px 0;
- text-align:center;animation:reveal .8s ease both
-}
+.result{background:linear-gradient(135deg,#3a2d16,#1c1b19);border:1px solid var(--gold);padding:18px;border-radius:12px;margin:14px 0;text-align:center;animation:reveal .8s ease both}
 .result h2{font-size:clamp(25px,5vw,38px)}
-.rank{
- display:flex;justify-content:space-between;align-items:center;
- padding:15px;border-bottom:1px solid #ffffff22;font-size:17px
-}
+.rank{display:flex;justify-content:space-between;align-items:center;padding:15px;border-bottom:1px solid #ffffff22;font-size:17px}
 .rank:first-of-type{color:var(--gold)}
-.banner{
- text-align:center;padding:12px;color:var(--gold);
- border-top:1px solid #a98a46;border-bottom:1px solid #a98a46;
- letter-spacing:3px;font-weight:bold;margin:12px 0
-}
-.code{
- font-size:clamp(35px,8vw,55px);font-weight:bold;
- color:var(--gold);letter-spacing:7px;text-align:center
-}
-.timer{
- font-size:clamp(35px,8vw,60px);font-weight:bold;
- color:var(--gold);text-align:center;text-shadow:0 0 18px #e8c66a66
-}
+.banner{text-align:center;padding:12px;color:var(--gold);border-top:1px solid #a98a46;border-bottom:1px solid #a98a46;letter-spacing:3px;font-weight:bold;margin:12px 0}
+.code{font-size:clamp(35px,8vw,55px);font-weight:bold;color:var(--gold);letter-spacing:7px;text-align:center}
+.timer{font-size:clamp(35px,8vw,60px);font-weight:bold;color:var(--gold);text-align:center;text-shadow:0 0 18px #e8c66a66}
 .timer.urgent{color:#ff6868;animation:pulse .6s infinite alternate}
-.champion{
- text-align:center;padding:25px 10px;
- border:2px solid var(--gold);border-radius:16px;
- background:radial-gradient(ellipse,#59451e,#171820 70%);
- animation:reveal 1s ease both
-}
+.champion{text-align:center;padding:25px 10px;border:2px solid var(--gold);border-radius:16px;background:radial-gradient(ellipse,#59451e,#171820 70%);animation:reveal 1s ease both}
 .champion .trophy{font-size:65px}
 .champion .name{font-size:clamp(27px,6vw,42px);color:var(--gold);font-weight:bold}
 .champion .score{font-size:24px}
 .tag{color:var(--gold);font-size:13px;letter-spacing:3px}
-@keyframes reveal{
- from{opacity:0;transform:translateY(18px) scale(.97)}
- to{opacity:1;transform:translateY(0) scale(1)}
-}
+@keyframes reveal{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes pulse{to{transform:scale(1.08);text-shadow:0 0 25px #ff6868}}
-@keyframes shine{0%,100%{box-shadow:0 0 8px #e8c66a22}50%{box-shadow:0 0 25px #e8c66a88}}
 .goldline{height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:15px 0}
 .center{text-align:center}
-.hidden{display:none}
-@media(min-width:700px){
- body{padding:30px}
- .wide{padding:30px}
-}
+.end-message{font-size:clamp(30px,7vw,48px);font-weight:bold;color:#ffcf67;text-align:center;padding:25px 5px;text-shadow:0 0 20px #e8c66a88;animation:reveal .7s ease both}
+.wait-message{text-align:center;color:#fff;font-size:17px;padding:15px}
+@media(min-width:700px){body{padding:30px}.wide{padding:30px}}
 </style>
 </head>
 <body>
@@ -157,13 +113,20 @@ function startCountdown(){
   const end=Number(latestRoom.voteEndsAt||0);
   const remaining=Math.max(0,Math.ceil((end-Date.now())/1000));
   const el=document.getElementById("countdown");
+  const label=document.getElementById("countdownLabel");
+
   if(el){
    el.textContent=remaining;
    el.classList.toggle("urgent",remaining<=10);
   }
-  if(remaining<=0&&isHost){
-   stopCountdown();
-   closeVote();
+
+  if(remaining<=0){
+   if(label)label.textContent="投票終了！！";
+   if(el)el.textContent="0";
+   if(isHost){
+    stopCountdown();
+    closeVote();
+   }
   }
  };
  update();
@@ -273,6 +236,7 @@ function renderHost(){
  const r=latestRoom;
  const q=r.currentQuestion||0;
  const players=Object.values(latestPlayers);
+
  let html=`<div class="card center">
   <div class="tag">HOST CONTROL ROOM</div>
   <h2>幹事画面</h2>
@@ -301,11 +265,22 @@ function renderHost(){
    <div class="tag">QUESTION ${q+1} / 5</div>
    <h2>投票受付中！</h2>
    <div class="timer" id="countdown">30</div>
-   <p>秒</p>
+   <p id="countdownLabel">秒</p>
    <div class="goldline"></div>
    <h3>投票済み：${Object.keys(latestVotes).length} / ${players.length}人</h3>
-   <button onclick="closeVote()">投票を締め切る</button>
-   <p class="small">全員が投票すると自動で締め切られるよ。</p>
+   <button class="secondary" onclick="closeVote()">投票を締め切る</button>
+   <p class="small">全員の投票が終わるか、0秒になると投票終了！</p>
+  </div>`;
+ }
+
+ if(r.status==="closed"){
+  html+=`<div class="card center wide">
+   <div class="tag">VOTING CLOSED</div>
+   <div class="end-message">🚨 投票終了！！ 🚨</div>
+   <p>全員の投票が締め切られました。</p>
+   <p class="small">結果はまだ公開されていません。</p>
+   <div class="goldline"></div>
+   <button onclick="revealResult()">🎉 結果発表！！</button>
   </div>`;
  }
 
@@ -318,6 +293,7 @@ function renderHost(){
  }
 
  if(r.status==="finished")html+=renderRanking();
+
  app.innerHTML=html;
  if(r.status==="voting")startCountdown();
 }
@@ -379,39 +355,52 @@ async function closeVote(){
  if(!isHost||closingVote||!latestRoom||latestRoom.status!=="voting")return;
  closingVote=true;
  stopCountdown();
+
  try{
   const q=latestRoom.currentQuestion||0;
   const question=latestRoom.questions[q];
   const voteSnap=await db.ref(`votes/${roomCode}/${q}`).get();
   const votes=voteSnap.val()||{};
   const counts=question.options.map(option=>({option,count:0}));
+
   Object.values(votes).forEach(v=>{
    const item=counts.find(c=>c.option===v.choice);
    if(item)item.count++;
   });
+
   const maxVotes=Math.max(0,...counts.map(c=>c.count));
   const winners=counts.filter(c=>c.count===maxVotes).map(c=>c.option);
   const updates={};
+
   Object.entries(votes).forEach(([id,v])=>{
    if(winners.includes(v.choice)){
     const score=Number(latestPlayers[id]?.score||0)+1;
     updates[`players/${roomCode}/${id}/score`]=score;
    }
   });
+
   updates[`rooms/${roomCode}/lastResult`]={counts,winners,maxVotes};
-  updates[`rooms/${roomCode}/status`]="result";
+  updates[`rooms/${roomCode}/status`]="closed";
   updates[`rooms/${roomCode}/voteEndsAt`]=null;
+
   await db.ref().update(updates);
  }catch(e){
-  alert("結果の集計に失敗しました。もう一度試してね。");
+  alert("投票の締め切りに失敗しました。もう一度試してね。");
  }finally{
   closingVote=false;
  }
 }
 
+/* 幹事がボタンを押したときだけ結果を公開 */
+async function revealResult(){
+ if(!isHost||!latestRoom||latestRoom.status!=="closed")return;
+ await db.ref("rooms/"+roomCode).update({status:"result"});
+}
+
 async function nextQuestion(){
  const q=(latestRoom.currentQuestion||0)+1;
- watchedQuestion=null;latestVotes={};
+ watchedQuestion=null;
+ latestVotes={};
  await db.ref("rooms/"+roomCode).update(startVotingData(q));
 }
 
@@ -470,6 +459,16 @@ async function renderPlayer(){
   return;
  }
 
+ if(r.status==="closed"){
+  app.innerHTML=`<div class="card center wide">
+   <div class="tag">VOTING CLOSED</div>
+   <div class="end-message">🚨 投票終了！！ 🚨</div>
+   <p>投票が締め切られました。</p>
+   <div class="wait-message">幹事からの結果発表をお待ちください！</div>
+  </div>`;
+  return;
+ }
+
  if(r.status==="result"){
   app.innerHTML=`${renderResult(r,q)}
    <div class="card center"><p>次の問題が始まるまで待ってね。</p></div>`;
@@ -485,6 +484,7 @@ async function renderPlayer(){
   const question=r.questions[q];
   const voteRef=db.ref(`votes/${roomCode}/${q}/${uid}`);
   const myVote=(await voteRef.get()).val();
+
   if(!latestRoom||latestRoom.status!=="voting"||latestRoom.currentQuestion!==q)return;
 
   if(myVote){
@@ -492,7 +492,8 @@ async function renderPlayer(){
     <div class="tag">YOUR VOTE HAS BEEN RECEIVED</div>
     <h2>投票ありがとう！</h2>
     <p>みんなの投票が終わるまで待ってね。</p>
-    <div class="timer" id="countdown">30</div><p>秒</p>
+    <div class="timer" id="countdown">30</div>
+    <p id="countdownLabel">秒で投票終了</p>
    </div>`;
    startCountdown();
    return;
@@ -512,7 +513,7 @@ async function renderPlayer(){
    <button onclick="submitVote()">この答えに投票する</button>
    <div class="center">
     <div class="timer" id="countdown">30</div>
-    <p>秒で投票終了</p>
+    <p id="countdownLabel">秒で投票終了</p>
    </div>
   </div>`;
   startCountdown();
@@ -526,6 +527,10 @@ async function submitVote(){
  const ref=db.ref(`votes/${roomCode}/${q}/${uid}`);
  const existing=await ref.get();
  if(existing.exists()){renderPlayer();return;}
+ if(!latestRoom||latestRoom.status!=="voting"){
+  alert("投票は終了しました。");
+  return;
+ }
  await ref.set({choice:selected.value});
  renderPlayer();
 }
