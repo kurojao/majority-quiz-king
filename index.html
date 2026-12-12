@@ -80,7 +80,7 @@ let closingVote=false;
 let watchedQuestion=null;
 let countdownInterval=null;
 
-// ===== 幹事専用 音声演出 =====
+// ===== 幹事専用・豪華音声演出 =====
 let audioContext=null;
 let audioEnabled=false;
 let bgmTimer=null;
@@ -88,7 +88,7 @@ let lastAudioStatus=null;
 let lastAudioQuestion=null;
 let audioStarting=false;
 
-// 音声を実際に鳴らす処理
+// 音を鳴らす基本処理
 function scheduleTone(freq,duration,type,volume,delay){
  if(!isHost||!audioEnabled||!audioContext)return;
  if(audioContext.state!=="running")return;
@@ -99,12 +99,105 @@ function scheduleTone(freq,duration,type,volume,delay){
 
  osc.type=type;
  osc.frequency.setValueAtTime(freq,start);
+
  gain.gain.setValueAtTime(0.001,start);
- gain.gain.linearRampToValueAtTime(volume,start+0.03);
+ gain.gain.linearRampToValueAtTime(volume,start+0.04);
  gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
 
  osc.connect(gain);
  gain.connect(audioContext.destination);
+ osc.start(start);
+ osc.stop(start+duration+0.06);
+}
+
+// 音を重ねてファンファーレ風にする
+function scheduleChord(notes,duration,volume,delay){
+ if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
+
+ notes.forEach((freq,index)=>{
+  const osc=audioContext.createOscillator();
+  const gain=audioContext.createGain();
+  const start=audioContext.currentTime+delay;
+
+  osc.type=index===0?"sawtooth":"triangle";
+  osc.frequency.setValueAtTime(freq,start);
+
+  if(index>0){
+   osc.detune.setValueAtTime(index%2===0?4:-4,start);
+  }
+
+  const level=volume/(notes.length===1?1:notes.length);
+  gain.gain.setValueAtTime(0.001,start);
+  gain.gain.linearRampToValueAtTime(level,start+0.08);
+  gain.gain.setValueAtTime(level*0.75,start+duration*0.55);
+  gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
+
+  osc.connect(gain);
+  gain.connect(audioContext.destination);
+  osc.start(start);
+  osc.stop(start+duration+0.08);
+ });
+}
+
+// 低音のドン！やドラムロール風のノイズ
+function scheduleNoise(duration,volume,delay,filterFreq){
+ if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
+
+ const ctx=audioContext;
+ const length=Math.max(1,Math.floor(ctx.sampleRate*duration));
+ const buffer=ctx.createBuffer(1,length,ctx.sampleRate);
+ const data=buffer.getChannelData(0);
+
+ for(let i=0;i<length;i++){
+  const fade=1-i/length;
+  data[i]=(Math.random()*2-1)*fade;
+ }
+
+ const source=ctx.createBufferSource();
+ const filter=ctx.createBiquadFilter();
+ const gain=ctx.createGain();
+ const start=ctx.currentTime+delay;
+
+ source.buffer=buffer;
+ filter.type="lowpass";
+ filter.frequency.setValueAtTime(filterFreq,start);
+
+ gain.gain.setValueAtTime(0.001,start);
+ gain.gain.linearRampToValueAtTime(volume,start+0.015);
+ gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
+
+ source.connect(filter);
+ filter.connect(gain);
+ gain.connect(ctx.destination);
+
+ source.start(start);
+ source.stop(start+duration+0.03);
+}
+
+// 上昇・下降する演出音
+function scheduleSweep(startFreq,endFreq,duration,volume,delay,type="sawtooth"){
+ if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
+
+ const osc=audioContext.createOscillator();
+ const filter=audioContext.createBiquadFilter();
+ const gain=audioContext.createGain();
+ const start=audioContext.currentTime+delay;
+
+ osc.type=type;
+ osc.frequency.setValueAtTime(startFreq,start);
+ osc.frequency.exponentialRampToValueAtTime(endFreq,start+duration);
+
+ filter.type="lowpass";
+ filter.frequency.setValueAtTime(1600,start);
+
+ gain.gain.setValueAtTime(0.001,start);
+ gain.gain.linearRampToValueAtTime(volume,start+0.08);
+ gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
+
+ osc.connect(filter);
+ filter.connect(gain);
+ gain.connect(audioContext.destination);
+
  osc.start(start);
  osc.stop(start+duration+0.05);
 }
@@ -128,7 +221,6 @@ async function enableHostAudio(){
    audioContext=new AudioContextClass();
   }
 
-  // iPhone Safariで音声を再開
   await audioContext.resume();
 
   if(audioContext.state!=="running"){
@@ -137,13 +229,13 @@ async function enableHostAudio(){
 
   audioEnabled=true;
 
-  // ボタンを押した直後にテスト音を再生
-  scheduleTone(1046,0.35,"triangle",0.15,0);
-  scheduleTone(1318,0.4,"triangle",0.15,0.2);
+  // テスト音：短い豪華な和音
+  scheduleNoise(0.25,0.12,0,900);
+  scheduleChord([523.25,659.25,783.99],0.65,0.18,0.05);
+  scheduleChord([783.99,1046.5,1318.5],0.75,0.15,0.35);
 
   audioStarting=false;
 
-  // 現在のゲーム状態を確認
   lastAudioStatus=null;
   lastAudioQuestion=null;
 
@@ -161,7 +253,7 @@ async function enableHostAudio(){
  }
 }
 
-// 音を鳴らす共通処理
+// 共通の音声再生
 function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
  if(!isHost||!audioEnabled||!audioContext)return;
 
@@ -170,7 +262,6 @@ function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
   return;
  }
 
- // 一時停止していたら再開してから鳴らす
  audioContext.resume().then(()=>{
   scheduleTone(freq,duration,type,volume,delay);
  }).catch(e=>{
@@ -178,55 +269,103 @@ function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
  });
 }
 
+// ドラムロール風
+function playDrumRoll(delay=0){
+ for(let i=0;i<12;i++){
+  scheduleNoise(0.09,0.13,delay+i*0.095,1800+i*100);
+ }
+}
+
+// じゃじゃーん！ファンファーレ
+function playFanfare(delay=0,big=false){
+ const scale=big?1.25:1;
+
+ // 低音の迫力
+ scheduleNoise(0.35,0.22*scale,delay,650);
+ scheduleTone(65.4,0.8,"sine",0.13*scale,delay);
+
+ // ファンファーレの和音
+ scheduleChord([261.63,329.63,392],0.65,0.20*scale,delay+0.08);
+ scheduleChord([392,493.88,587.33],0.55,0.19*scale,delay+0.48);
+ scheduleChord([523.25,659.25,783.99],0.9,0.23*scale,delay+0.9);
+
+ // 高音のキラキラ
+ [1046.5,1318.5,1568].forEach((n,i)=>{
+  scheduleTone(n,0.45,"triangle",0.055*scale,delay+1.15+i*0.12);
+ });
+
+ // 最後の決め和音
+ scheduleChord([523.25,659.25,783.99,1046.5],1.3,0.25*scale,delay+1.55);
+}
+
 // 演出ごとの効果音
 function playCue(type){
- if(!isHost||!audioEnabled)return;
+ if(!isHost||!audioEnabled||!audioContext)return;
 
  if(type==="start"){
-  [523,659,784,1047].forEach((n,i)=>{
-   playTone(n,0.5,"triangle",0.12,i*0.16);
+  // ゲーム開始：ドン！からファンファーレ
+  scheduleNoise(0.45,0.23,0,600);
+  scheduleTone(73.42,0.8,"sine",0.13,0);
+  scheduleChord([261.63,329.63,392],0.55,0.20,0.15);
+  scheduleChord([392,493.88,587.33],0.55,0.20,0.58);
+  scheduleChord([523.25,659.25,783.99],0.95,0.24,1.0);
+  [1046.5,1318.5,1568].forEach((n,i)=>{
+   scheduleTone(n,0.5,"triangle",0.06,1.25+i*0.12);
   });
  }
 
  if(type==="closed"){
-  playTone(440,0.5,"triangle",0.12);
-  playTone(330,0.7,"triangle",0.12,0.25);
+  // 投票締切：重低音のドン！
+  scheduleNoise(0.65,0.27,0,500);
+  scheduleTone(73.42,0.75,"sine",0.18,0);
+  scheduleTone(110,0.5,"triangle",0.10,0.12);
+  scheduleTone(82.41,0.7,"sine",0.12,0.35);
  }
 
  if(type==="result"){
-  [784,988,1175].forEach((n,i)=>{
-   playTone(n,0.45,"triangle",0.12,i*0.17);
-  });
+  // 結果発表：ドラムロールからじゃじゃーん！
+  playDrumRoll(0);
+  playFanfare(1.25,false);
  }
 
  if(type==="winner"){
-  [523,659,784,1047,1319].forEach((n,i)=>{
-   playTone(n,0.7,"triangle",0.13,i*0.2);
+  // 優勝発表：最大級のファンファーレ
+  playDrumRoll(0);
+  scheduleNoise(0.5,0.25,1.15,600);
+  playFanfare(1.3,true);
+  scheduleChord([523.25,659.25,783.99,1046.5,1318.5],1.8,0.28,3.0);
+  [1568,1760,2093].forEach((n,i)=>{
+   scheduleTone(n,0.8,"triangle",0.065,3.3+i*0.16);
   });
  }
 }
 
-// 投票中のBGM
+// 投票中の緊張感あるBGM
 function startBGM(){
  stopBGM();
 
  if(!isHost||!audioEnabled||!audioContext)return;
 
- const notes=[220,261.63,293.66,261.63];
+ const bassNotes=[110,130.81,146.83,130.81];
+ const highNotes=[220,261.63,293.66,261.63];
  let index=0;
 
- // 最初の音をすぐに鳴らす
- playTone(notes[0],0.65,"sine",0.025);
+ function playBeat(){
+  if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
 
- bgmTimer=setInterval(()=>{
-  if(!isHost||!audioEnabled||!audioContext){
-   stopBGM();
-   return;
+  const i=index%4;
+  playTone(bassNotes[i],0.55,"sine",0.035);
+  playTone(highNotes[i],0.35,"triangle",0.018,0.12);
+
+  if(index%4===0){
+   scheduleNoise(0.12,0.035,0,400);
   }
 
-  playTone(notes[index%notes.length],0.65,"sine",0.025);
   index++;
- },750);
+ }
+
+ playBeat();
+ bgmTimer=setInterval(playBeat,700);
 }
 
 function stopBGM(){
@@ -246,7 +385,6 @@ function handleAudioState(room){
  const status=room.status;
  const question=room.currentQuestion||0;
 
- // 投票開始・次の問題
  if(status==="voting"){
   if(lastAudioStatus!=="voting"||lastAudioQuestion!==question){
    stopBGM();
@@ -256,7 +394,6 @@ function handleAudioState(room){
  }else{
   stopBGM();
 
-  // 状態が変わったときだけ効果音を鳴らす
   if(status!==lastAudioStatus){
    if(status==="closed")playCue("closed");
    if(status==="result")playCue("result");
