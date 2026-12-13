@@ -80,330 +80,121 @@ let closingVote=false;
 let watchedQuestion=null;
 let countdownInterval=null;
 
-// ===== 幹事専用・豪華音声演出 =====
-let audioContext=null;
-let audioEnabled=false;
-let bgmTimer=null;
-let lastAudioStatus=null;
-let lastAudioQuestion=null;
-let audioStarting=false;
 
-// 音を鳴らす基本処理
-function scheduleTone(freq,duration,type,volume,delay){
- if(!isHost||!audioEnabled||!audioContext)return;
- if(audioContext.state!=="running")return;
+// ===== 幹事専用・MP3音声演出 =====
+let audioEnabled = false;
+let audioStarting = false;
+let lastAudioStatus = null;
+let lastAudioQuestion = null;
 
- const osc=audioContext.createOscillator();
- const gain=audioContext.createGain();
- const start=audioContext.currentTime+delay;
+// 音声ファイルを読み込む
+const hostAudio = {
+ question: new Audio("question.mp3"),
+ whistle: new Audio("whistle.mp3"),
+ winner: new Audio("winner.mp3")
+};
 
- osc.type=type;
- osc.frequency.setValueAtTime(freq,start);
+// 先読み設定
+Object.values(hostAudio).forEach(audio => {
+ audio.preload = "auto";
+ audio.volume = 1.0;
+});
 
- gain.gain.setValueAtTime(0.001,start);
- gain.gain.linearRampToValueAtTime(volume,start+0.04);
- gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
+// 音声を再生
+async function playHostAudio(type){
+ if(!isHost || !audioEnabled) return;
 
- osc.connect(gain);
- gain.connect(audioContext.destination);
- osc.start(start);
- osc.stop(start+duration+0.06);
-}
+ const audio = hostAudio[type];
+ if(!audio) return;
 
-// 音を重ねてファンファーレ風にする
-function scheduleChord(notes,duration,volume,delay){
- if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
-
- notes.forEach((freq,index)=>{
-  const osc=audioContext.createOscillator();
-  const gain=audioContext.createGain();
-  const start=audioContext.currentTime+delay;
-
-  osc.type=index===0?"sawtooth":"triangle";
-  osc.frequency.setValueAtTime(freq,start);
-
-  if(index>0){
-   osc.detune.setValueAtTime(index%2===0?4:-4,start);
-  }
-
-  const level=volume/(notes.length===1?1:notes.length);
-  gain.gain.setValueAtTime(0.001,start);
-  gain.gain.linearRampToValueAtTime(level,start+0.08);
-  gain.gain.setValueAtTime(level*0.75,start+duration*0.55);
-  gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
-
-  osc.connect(gain);
-  gain.connect(audioContext.destination);
-  osc.start(start);
-  osc.stop(start+duration+0.08);
+ // 他の音声を停止
+ Object.values(hostAudio).forEach(item => {
+  item.pause();
+  item.currentTime = 0;
  });
-}
 
-// 低音のドン！やドラムロール風のノイズ
-function scheduleNoise(duration,volume,delay,filterFreq){
- if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
-
- const ctx=audioContext;
- const length=Math.max(1,Math.floor(ctx.sampleRate*duration));
- const buffer=ctx.createBuffer(1,length,ctx.sampleRate);
- const data=buffer.getChannelData(0);
-
- for(let i=0;i<length;i++){
-  const fade=1-i/length;
-  data[i]=(Math.random()*2-1)*fade;
+ try{
+  await audio.play();
+ }catch(e){
+  console.log("音声再生エラー:",e);
  }
-
- const source=ctx.createBufferSource();
- const filter=ctx.createBiquadFilter();
- const gain=ctx.createGain();
- const start=ctx.currentTime+delay;
-
- source.buffer=buffer;
- filter.type="lowpass";
- filter.frequency.setValueAtTime(filterFreq,start);
-
- gain.gain.setValueAtTime(0.001,start);
- gain.gain.linearRampToValueAtTime(volume,start+0.015);
- gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
-
- source.connect(filter);
- filter.connect(gain);
- gain.connect(ctx.destination);
-
- source.start(start);
- source.stop(start+duration+0.03);
-}
-
-// 上昇・下降する演出音
-function scheduleSweep(startFreq,endFreq,duration,volume,delay,type="sawtooth"){
- if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
-
- const osc=audioContext.createOscillator();
- const filter=audioContext.createBiquadFilter();
- const gain=audioContext.createGain();
- const start=audioContext.currentTime+delay;
-
- osc.type=type;
- osc.frequency.setValueAtTime(startFreq,start);
- osc.frequency.exponentialRampToValueAtTime(endFreq,start+duration);
-
- filter.type="lowpass";
- filter.frequency.setValueAtTime(1600,start);
-
- gain.gain.setValueAtTime(0.001,start);
- gain.gain.linearRampToValueAtTime(volume,start+0.08);
- gain.gain.exponentialRampToValueAtTime(0.001,start+duration);
-
- osc.connect(filter);
- filter.connect(gain);
- gain.connect(audioContext.destination);
-
- osc.start(start);
- osc.stop(start+duration+0.05);
 }
 
 // 音声ONボタン
 async function enableHostAudio(){
- if(!isHost||audioStarting)return;
+ if(!isHost || audioStarting) return;
 
- audioStarting=true;
+ audioStarting = true;
 
  try{
-  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  audioEnabled = true;
 
-  if(!AudioContextClass){
-   alert("このブラウザでは音声を利用できません。");
-   audioStarting=false;
-   return;
-  }
+  // 出題音でテスト再生
+  await playHostAudio("question");
 
-  if(!audioContext){
-   audioContext=new AudioContextClass();
-  }
+  lastAudioStatus = latestRoom?.status ?? null;
+  lastAudioQuestion = latestRoom?.currentQuestion ?? null;
 
-  await audioContext.resume();
-
-  if(audioContext.state!=="running"){
-   throw new Error("音声を再生できる状態になりませんでした");
-  }
-
-  audioEnabled=true;
-
-  // テスト音：短い豪華な和音
-  scheduleNoise(0.25,0.12,0,900);
-  scheduleChord([523.25,659.25,783.99],0.65,0.18,0.05);
-  scheduleChord([783.99,1046.5,1318.5],0.75,0.15,0.35);
-
-  audioStarting=false;
-
-  lastAudioStatus=null;
-  lastAudioQuestion=null;
-
-  if(latestRoom){
-   handleAudioState(latestRoom);
-  }
-
+  audioStarting = false;
   renderHost();
 
  }catch(e){
-  console.log("音声開始エラー",e);
-  audioEnabled=false;
-  audioStarting=false;
-  alert("音声を有効にできませんでした。もう一度ボタンを押してね。");
+  audioEnabled = false;
+  audioStarting = false;
+  alert("音声を再生できませんでした。もう一度試してね。");
  }
 }
 
-// 共通の音声再生
-function playTone(freq,duration=0.3,type="sine",volume=0.08,delay=0){
- if(!isHost||!audioEnabled||!audioContext)return;
-
- if(audioContext.state==="running"){
-  scheduleTone(freq,duration,type,volume,delay);
-  return;
- }
-
- audioContext.resume().then(()=>{
-  scheduleTone(freq,duration,type,volume,delay);
- }).catch(e=>{
-  console.log("音声再開エラー",e);
- });
-}
-
-// ドラムロール風
-function playDrumRoll(delay=0){
- for(let i=0;i<12;i++){
-  scheduleNoise(0.09,0.13,delay+i*0.095,1800+i*100);
- }
-}
-
-// じゃじゃーん！ファンファーレ
-function playFanfare(delay=0,big=false){
- const scale=big?1.25:1;
-
- // 低音の迫力
- scheduleNoise(0.35,0.22*scale,delay,650);
- scheduleTone(65.4,0.8,"sine",0.13*scale,delay);
-
- // ファンファーレの和音
- scheduleChord([261.63,329.63,392],0.65,0.20*scale,delay+0.08);
- scheduleChord([392,493.88,587.33],0.55,0.19*scale,delay+0.48);
- scheduleChord([523.25,659.25,783.99],0.9,0.23*scale,delay+0.9);
-
- // 高音のキラキラ
- [1046.5,1318.5,1568].forEach((n,i)=>{
-  scheduleTone(n,0.45,"triangle",0.055*scale,delay+1.15+i*0.12);
- });
-
- // 最後の決め和音
- scheduleChord([523.25,659.25,783.99,1046.5],1.3,0.25*scale,delay+1.55);
-}
-
-// 演出ごとの効果音
-function playCue(type){
- if(!isHost||!audioEnabled||!audioContext)return;
-
- if(type==="start"){
-  // ゲーム開始：ドン！からファンファーレ
-  scheduleNoise(0.45,0.23,0,600);
-  scheduleTone(73.42,0.8,"sine",0.13,0);
-  scheduleChord([261.63,329.63,392],0.55,0.20,0.15);
-  scheduleChord([392,493.88,587.33],0.55,0.20,0.58);
-  scheduleChord([523.25,659.25,783.99],0.95,0.24,1.0);
-  [1046.5,1318.5,1568].forEach((n,i)=>{
-   scheduleTone(n,0.5,"triangle",0.06,1.25+i*0.12);
-  });
- }
-
- if(type==="closed"){
-  // 投票締切：重低音のドン！
-  scheduleNoise(0.65,0.27,0,500);
-  scheduleTone(73.42,0.75,"sine",0.18,0);
-  scheduleTone(110,0.5,"triangle",0.10,0.12);
-  scheduleTone(82.41,0.7,"sine",0.12,0.35);
- }
-
- if(type==="result"){
-  // 結果発表：ドラムロールからじゃじゃーん！
-  playDrumRoll(0);
-  playFanfare(1.25,false);
- }
-
- if(type==="winner"){
-  // 優勝発表：最大級のファンファーレ
-  playDrumRoll(0);
-  scheduleNoise(0.5,0.25,1.15,600);
-  playFanfare(1.3,true);
-  scheduleChord([523.25,659.25,783.99,1046.5,1318.5],1.8,0.28,3.0);
-  [1568,1760,2093].forEach((n,i)=>{
-   scheduleTone(n,0.8,"triangle",0.065,3.3+i*0.16);
-  });
- }
-}
-
-// 投票中の緊張感あるBGM
-function startBGM(){
- stopBGM();
-
- if(!isHost||!audioEnabled||!audioContext)return;
-
- const bassNotes=[110,130.81,146.83,130.81];
- const highNotes=[220,261.63,293.66,261.63];
- let index=0;
-
- function playBeat(){
-  if(!isHost||!audioEnabled||!audioContext||audioContext.state!=="running")return;
-
-  const i=index%4;
-  playTone(bassNotes[i],0.55,"sine",0.035);
-  playTone(highNotes[i],0.35,"triangle",0.018,0.12);
-
-  if(index%4===0){
-   scheduleNoise(0.12,0.035,0,400);
-  }
-
-  index++;
- }
-
- playBeat();
- bgmTimer=setInterval(playBeat,700);
-}
-
+// 旧BGM停止処理との互換性を維持
 function stopBGM(){
- if(bgmTimer){
-  clearInterval(bgmTimer);
-  bgmTimer=null;
- }
+ Object.values(hostAudio).forEach(audio => {
+  audio.pause();
+ });
 }
 
 // ゲームの進行状況と音声を連動
 function handleAudioState(room){
- if(!isHost){
-  stopBGM();
+ if(!isHost) return;
+
+ const status = room.status;
+ const question = room.currentQuestion || 0;
+
+ if(!audioEnabled){
+  lastAudioStatus = status;
+  lastAudioQuestion = question;
   return;
  }
 
- const status=room.status;
- const question=room.currentQuestion||0;
-
- if(status==="voting"){
-  if(lastAudioStatus!=="voting"||lastAudioQuestion!==question){
-   stopBGM();
-   playCue("start");
-   startBGM();
-  }
- }else{
-  stopBGM();
-
-  if(status!==lastAudioStatus){
-   if(status==="closed")playCue("closed");
-   if(status==="result")playCue("result");
-   if(status==="finished")playCue("winner");
+ // 出題開始
+ if(status === "voting"){
+  if(
+   lastAudioStatus !== "voting" ||
+   lastAudioQuestion !== question
+  ){
+   playHostAudio("question");
   }
  }
 
- lastAudioStatus=status;
- lastAudioQuestion=question;
+ // 回答終了・投票締め切り
+ if(
+  status === "closed" &&
+  lastAudioStatus !== "closed"
+ ){
+  playHostAudio("whistle");
+ }
+
+ // 最終優勝者発表
+ if(
+  status === "finished" &&
+  lastAudioStatus !== "finished"
+ ){
+  playHostAudio("winner");
+ }
+
+ lastAudioStatus = status;
+ lastAudioQuestion = question;
 }
+
 
 // ===== 基本機能 =====
 const app=document.getElementById("app");
