@@ -80,121 +80,150 @@ let closingVote=false;
 let watchedQuestion=null;
 let countdownInterval=null;
 
+// ===== 幹事専用・電子音 =====
+let audioEnabled=false;
+let audioContext=null;
+let lastAudioStatus=null;
+let lastAudioQuestion=null;
 
-// ===== 幹事専用・MP3音声演出 =====
-let audioEnabled = false;
-let audioStarting = false;
-let lastAudioStatus = null;
-let lastAudioQuestion = null;
-
-// 音声ファイルを読み込む
-const hostAudio = {
- question: new Audio("question.mp3"),
- whistle: new Audio("whistle.mp3"),
- winner: new Audio("winner.mp3")
-};
-
-// 先読み設定
-Object.values(hostAudio).forEach(audio => {
- audio.preload = "auto";
- audio.volume = 1.0;
-});
-
-// 音声を再生
-async function playHostAudio(type){
- if(!isHost || !audioEnabled) return;
-
- const audio = hostAudio[type];
- if(!audio) return;
-
- // 他の音声を停止
- Object.values(hostAudio).forEach(item => {
-  item.pause();
-  item.currentTime = 0;
- });
-
- try{
-  await audio.play();
- }catch(e){
-  console.log("音声再生エラー:",e);
- }
-}
-
-// 音声ONボタン
+// 音声機能を起動（ボタンを押したときに実行）
 async function enableHostAudio(){
- if(!isHost || audioStarting) return;
-
- audioStarting = true;
+ if(!isHost)return;
 
  try{
-  audioEnabled = true;
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
 
-  // 出題音でテスト再生
-  await playHostAudio("question");
+  if(!AudioContextClass){
+   alert("このブラウザでは音声機能を利用できません。");
+   return;
+  }
 
-  lastAudioStatus = latestRoom?.status ?? null;
-  lastAudioQuestion = latestRoom?.currentQuestion ?? null;
+  if(!audioContext){
+   audioContext=new AudioContextClass();
+  }
 
-  audioStarting = false;
+  if(audioContext.state==="suspended"){
+   await audioContext.resume();
+  }
+
+  audioEnabled=true;
+
+  // ボタンを押した直後にテスト音を鳴らす
+  playHostAudio("question");
+
+  lastAudioStatus=latestRoom?.status??null;
+  lastAudioQuestion=latestRoom?.currentQuestion??null;
+
   renderHost();
 
  }catch(e){
-  audioEnabled = false;
-  audioStarting = false;
-  alert("音声を再生できませんでした。もう一度試してね。");
+  audioEnabled=false;
+  console.log("音声起動エラー:",e);
+  alert("音声を起動できませんでした。もう一度ボタンを押してね。");
  }
 }
 
-// 旧BGM停止処理との互換性を維持
+// 電子音を1音鳴らす
+function playBeep(frequency,start,duration,volume=0.18,wave="sine"){
+ if(!audioContext||audioContext.state!=="running")return;
+
+ const oscillator=audioContext.createOscillator();
+ const gain=audioContext.createGain();
+
+ oscillator.type=wave;
+ oscillator.frequency.setValueAtTime(frequency,start);
+
+ gain.gain.setValueAtTime(0.0001,start);
+ gain.gain.exponentialRampToValueAtTime(volume,start+0.015);
+ gain.gain.exponentialRampToValueAtTime(0.0001,start+duration);
+
+ oscillator.connect(gain);
+ gain.connect(audioContext.destination);
+
+ oscillator.start(start);
+ oscillator.stop(start+duration+0.03);
+}
+
+// 電子音の演出
+function playHostAudio(type){
+ if(!isHost||!audioEnabled||!audioContext)return;
+ if(audioContext.state!=="running")return;
+
+ const now=audioContext.currentTime+0.04;
+
+ // 出題開始：ピロロン♪
+ if(type==="question"){
+  playBeep(660,now,0.16,0.16,"sine");
+  playBeep(880,now+0.17,0.22,0.18,"sine");
+ }
+
+ // 投票締切：ピッピー♪
+ else if(type==="whistle"){
+  playBeep(1100,now,0.16,0.17,"square");
+  playBeep(1450,now+0.2,0.28,0.17,"square");
+ }
+
+ // 結果発表：ジャジャーン風
+ else if(type==="result"){
+  playBeep(523,now,0.45,0.17,"triangle");
+  playBeep(659,now+0.02,0.45,0.14,"triangle");
+  playBeep(784,now+0.02,0.55,0.14,"triangle");
+  playBeep(1047,now+0.38,0.75,0.18,"triangle");
+  playBeep(1319,now+0.42,0.7,0.12,"sine");
+ }
+
+ // 優勝者発表：華やかなファンファーレ
+ else if(type==="winner"){
+  playBeep(523,now,0.22,0.17,"triangle");
+  playBeep(659,now+0.22,0.22,0.17,"triangle");
+  playBeep(784,now+0.44,0.22,0.17,"triangle");
+  playBeep(1047,now+0.66,0.85,0.2,"triangle");
+  playBeep(1319,now+0.68,0.8,0.13,"sine");
+ }
+}
+
 function stopBGM(){
- Object.values(hostAudio).forEach(audio => {
-  audio.pause();
- });
+ // 現在BGMは使用していません
 }
 
 // ゲームの進行状況と音声を連動
 function handleAudioState(room){
- if(!isHost) return;
+ if(!isHost)return;
 
- const status = room.status;
- const question = room.currentQuestion || 0;
+ const status=room.status;
+ const question=room.currentQuestion||0;
 
  if(!audioEnabled){
-  lastAudioStatus = status;
-  lastAudioQuestion = question;
+  lastAudioStatus=status;
+  lastAudioQuestion=question;
   return;
  }
 
- // 出題開始
- if(status === "voting"){
-  if(
-   lastAudioStatus !== "voting" ||
-   lastAudioQuestion !== question
-  ){
+ // 出題開始・次の問題
+ if(status==="voting"){
+  if(lastAudioStatus!=="voting"||lastAudioQuestion!==question){
    playHostAudio("question");
   }
  }
 
- // 回答終了・投票締め切り
- if(
-  status === "closed" &&
-  lastAudioStatus !== "closed"
- ){
+ // 投票締切
+ if(status==="closed"&&lastAudioStatus!=="closed"){
   playHostAudio("whistle");
  }
 
- // 最終優勝者発表
- if(
-  status === "finished" &&
-  lastAudioStatus !== "finished"
- ){
+ // 結果発表
+ if(status==="result"&&lastAudioStatus!=="result"){
+  playHostAudio("result");
+ }
+
+ // 優勝者発表
+ if(status==="finished"&&lastAudioStatus!=="finished"){
   playHostAudio("winner");
  }
 
- lastAudioStatus = status;
- lastAudioQuestion = question;
+ lastAudioStatus=status;
+ lastAudioQuestion=question;
 }
-
 
 // ===== 基本機能 =====
 const app=document.getElementById("app");
@@ -279,7 +308,6 @@ function showHome(){
 
  audioEnabled=false;
  audioContext=null;
- audioStarting=false;
  lastAudioStatus=null;
  lastAudioQuestion=null;
 
@@ -419,7 +447,7 @@ function renderHost(){
 
   <div class="audio-box">
    <button class="secondary" onclick="enableHostAudio()">🔊 音声をONにする・テスト</button>
-   <p class="audio-status">${audioEnabled?"✅ 音声ON！効果音・BGMが有効です":"音声OFF：最初に一度ボタンを押してね"}</p>
+   <p class="audio-status">${audioEnabled?"✅ 音声ON！電子音が有効です":"音声OFF：最初に一度ボタンを押してね"}</p>
   </div>
 
   <p>ルームコード</p>
